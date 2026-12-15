@@ -1,0 +1,515 @@
+{
+ "note": "Curated learning resources. Summaries are written by the Aspira team; verify links before release.",
+ "resources": [
+  {
+   "id": "python-tutorial",
+   "title": "The Python Tutorial",
+   "url": "https://docs.python.org/3/tutorial/",
+   "provider": "Python Docs",
+   "level": "beginner",
+   "tags": "python programming basics syntax data structures functions modules",
+   "careers": "software developer,data analyst,data scientist,backend developer",
+   "summary": "The official step-by-step introduction to Python: data types, control flow, functions, modules, classes and error handling."
+  },
+  {
+   "id": "cs50x",
+   "title": "CS50: Introduction to Computer Science",
+   "url": "https://cs50.harvard.edu/x/",
+   "provider": "Harvard",
+   "level": "beginner",
+   "tags": "computer science fundamentals c python algorithms memory",
+   "careers": "software developer,any technical career",
+   "summary": "A free university course covering programming basics, algorithms, data structures, memory and web programming, with weekly problem sets."
+  },
+  {
+   "id": "cs50p",
+   "title": "CS50's Introduction to Programming with Python",
+   "url": "https://cs50.harvard.edu/python/",
+   "provider": "Harvard",
+   "level": "beginner",
+   "tags": "python programming functions testing file io libraries",
+   "careers": "software developer,data analyst,data scientist",
+   "summary": "A free course that teaches Python from scratch with short lectures and practice problems, ending in a final project."
+  },
+  {
+   "id": "fastapi-tutorial",
+   "title": "FastAPI Tutorial",
+   "url": "https://fastapi.tiangolo.com/tutorial/",
+   "provider": "FastAPI Docs",
+   "level": "intermediate",
+   "tags": "fastapi python api rest backend pydantic validation authentication",
+   "careers": "backend developer,software developer",
+   "summary": "The official guided tutorial for building REST APIs in Python: routing, request validation, dependencies, security and testing."
+  },
+  {
+   "id": "mdn-learn-web",
+   "title": "MDN Learn Web Development",
+   "url": "https://developer.mozilla.org/en-US/docs/Learn",
+   "provider": "MDN",
+   "level": "beginner",
+   "tags": "html css javascript web frontend accessibility",
+   "careers": "web developer,frontend developer",
+   "summary": "A structured learning path for HTML, CSS and JavaScript, with accessibility and tooling modules."
+  },
+  {
+   "id": "javascript-info",
+   "title": "The Modern JavaScript Tutorial",
+   "url": "https://javascript.info/",
+   "provider": "javascript.info",
+   "level": "beginner",
+   "tags": "javascript language closures promises async dom browser",
+   "careers": "web developer,frontend developer,full stack developer",
+   "summary": "A thorough free tutorial on the JavaScript language and browser APIs, from basics to async code and modules."
+  },
+  {
+   "id": "react-learn",
+   "title": "React: Learn React",
+   "url": "https://react.dev/learn",
+   "provider": "React Docs",
+   "level": "intermediate",
+   "tags": "react components state hooks frontend ui javascript",
+   "careers": "frontend developer,web developer,full stack developer",
+   "summary": "The official React guide: components, state, hooks and thinking in React, with interactive examples."
+  },
+  {
+   "id": "typescript-docs",
+   "title": "TypeScript Documentation",
+   "url": "https://www.typescriptlang.org/docs/",
+   "provider": "TypeScript",
+   "level": "intermediate",
+   "tags": "typescript types javascript frontend nodejs",
+   "careers": "frontend developer,full stack developer,web developer",
+   "summary": "Official handbook and tutorials for adding static types to JavaScript projects."
+  },
+  {
+   "id": "node-learn",
+   "title": "Learn Node.js",
+   "url": "https://nodejs.org/en/learn",
+   "provider": "Node.js",
+   "level": "intermediate",
+   "tags": "nodejs javascript backend server npm async",
+   "careers": "backend developer,full stack developer",
+   "summary": "Official introductory guides to Node.js, its module system, asynchronous programming and building servers."
+  },
+  {
+   "id": "tailwind-docs",
+   "title": "Tailwind CSS Documentation",
+   "url": "https://tailwindcss.com/docs",
+   "provider": "Tailwind Labs",
+   "level": "beginner",
+   "tags": "css tailwind styling responsive design frontend",
+   "careers": "frontend developer,web developer",
+   "summary": "Reference and guides for styling pages with utility classes and building responsive layouts."
+  },
+  {
+   "id": "freecodecamp",
+   "title": "freeCodeCamp Curriculum",
+   "url": "https://www.freecodecamp.org/learn",
+   "provider": "freeCodeCamp",
+   "level": "beginner",
+   "tags": "web development javascript responsive design data analysis python certificates projects",
+   "careers": "web developer,frontend developer,data analyst",
+   "summary": "Free, project-based certifications covering web development, data analysis and machine learning."
+  },
+  {
+   "id": "roadmap-sh",
+   "title": "roadmap.sh Developer Roadmaps",
+   "url": "https://roadmap.sh/",
+   "provider": "roadmap.sh",
+   "level": "beginner",
+   "tags": "career roadmap skills path frontend backend devops data",
+   "careers": "software developer,devops engineer,data scientist,any technical career",
+   "summary": "Community-maintained visual roadmaps that show which skills to learn, and in what order, for many tech roles."
+  },
+  {
+   "id": "missing-semester",
+   "title": "The Missing Semester of Your CS Education",
+   "url": "https://missing.csail.mit.edu/",
+   "provider": "MIT",
+   "level": "intermediate",
+   "tags": "command line shell git vim debugging tooling productivity",
+   "careers": "software developer,devops engineer,backend developer",
+   "summary": "Short MIT lectures on the tools every developer needs: shell, version control, editors, debugging and automation."
+  },
+  {
+   "id": "git-book",
+   "title": "Pro Git Book",
+   "url": "https://git-scm.com/book/en/v2",
+   "provider": "Git",
+   "level": "beginner",
+   "tags": "git version control branching merging github collaboration",
+   "careers": "software developer,any technical career",
+   "summary": "The free official book on Git, from first commits to branching strategies and collaboration."
+  },
+  {
+   "id": "github-docs",
+   "title": "GitHub Docs: Get started",
+   "url": "https://docs.github.com/en/get-started",
+   "provider": "GitHub",
+   "level": "beginner",
+   "tags": "github pull requests portfolio repository collaboration open source",
+   "careers": "software developer,any technical career",
+   "summary": "Official guides for repositories, pull requests and issues, useful for building a public project portfolio."
+  },
+  {
+   "id": "sqlbolt",
+   "title": "SQLBolt: Learn SQL with simple exercises",
+   "url": "https://sqlbolt.com/",
+   "provider": "SQLBolt",
+   "level": "beginner",
+   "tags": "sql queries joins aggregates database relational",
+   "careers": "data analyst,backend developer,database administrator,data scientist",
+   "summary": "Short interactive lessons that teach SELECT queries, joins, aggregates and table design in the browser."
+  },
+  {
+   "id": "postgres-docs",
+   "title": "PostgreSQL Documentation",
+   "url": "https://www.postgresql.org/docs/current/",
+   "provider": "PostgreSQL",
+   "level": "intermediate",
+   "tags": "postgresql sql database indexes transactions administration",
+   "careers": "database administrator,backend developer",
+   "summary": "The official manual for PostgreSQL, including the SQL language, indexes, transactions and administration."
+  },
+  {
+   "id": "sqlalchemy-tutorial",
+   "title": "SQLAlchemy Unified Tutorial",
+   "url": "https://docs.sqlalchemy.org/en/20/tutorial/",
+   "provider": "SQLAlchemy",
+   "level": "intermediate",
+   "tags": "sqlalchemy orm python database models queries",
+   "careers": "backend developer,software developer",
+   "summary": "The official tutorial for working with databases from Python using the SQLAlchemy ORM and Core."
+  },
+  {
+   "id": "kaggle-learn",
+   "title": "Kaggle Learn",
+   "url": "https://www.kaggle.com/learn",
+   "provider": "Kaggle",
+   "level": "beginner",
+   "tags": "python pandas sql data visualization machine learning micro courses",
+   "careers": "data analyst,data scientist,machine learning engineer",
+   "summary": "Free, short, hands-on courses on Python, pandas, SQL, visualization and machine learning, with notebooks you run in the browser."
+  },
+  {
+   "id": "pandas-start",
+   "title": "pandas: Getting started",
+   "url": "https://pandas.pydata.org/docs/getting_started/index.html",
+   "provider": "pandas",
+   "level": "beginner",
+   "tags": "pandas dataframes data cleaning analysis python",
+   "careers": "data analyst,data scientist",
+   "summary": "The official introduction to pandas: reading data, selecting, cleaning, grouping and plotting."
+  },
+  {
+   "id": "numpy-learn",
+   "title": "NumPy: Learn",
+   "url": "https://numpy.org/learn/",
+   "provider": "NumPy",
+   "level": "beginner",
+   "tags": "numpy arrays numerical computing python linear algebra",
+   "careers": "data scientist,machine learning engineer",
+   "summary": "Official tutorials and resources for numerical computing with arrays in Python."
+  },
+  {
+   "id": "sklearn-guide",
+   "title": "scikit-learn User Guide",
+   "url": "https://scikit-learn.org/stable/user_guide.html",
+   "provider": "scikit-learn",
+   "level": "intermediate",
+   "tags": "machine learning classification regression clustering model evaluation python",
+   "careers": "data scientist,machine learning engineer",
+   "summary": "The official guide to classical machine learning: supervised and unsupervised models, pipelines and evaluation."
+  },
+  {
+   "id": "google-mlcc",
+   "title": "Machine Learning Crash Course",
+   "url": "https://developers.google.com/machine-learning/crash-course",
+   "provider": "Google",
+   "level": "beginner",
+   "tags": "machine learning fundamentals regression classification neural networks",
+   "careers": "machine learning engineer,data scientist",
+   "summary": "A free Google course with short lessons and exercises on core machine learning concepts."
+  },
+  {
+   "id": "pytorch-tutorials",
+   "title": "PyTorch Tutorials",
+   "url": "https://pytorch.org/tutorials/",
+   "provider": "PyTorch",
+   "level": "advanced",
+   "tags": "deep learning pytorch neural networks training gpu",
+   "careers": "machine learning engineer,ai engineer",
+   "summary": "Official tutorials for building and training neural networks with PyTorch."
+  },
+  {
+   "id": "huggingface-learn",
+   "title": "Hugging Face Learn",
+   "url": "https://huggingface.co/learn",
+   "provider": "Hugging Face",
+   "level": "intermediate",
+   "tags": "nlp transformers llm generative ai fine tuning embeddings agents",
+   "careers": "ai engineer,machine learning engineer,data scientist",
+   "summary": "Free courses on NLP, large language models, transformers, diffusion models and agents."
+  },
+  {
+   "id": "gemini-docs",
+   "title": "Gemini API Documentation",
+   "url": "https://ai.google.dev/gemini-api/docs",
+   "provider": "Google AI",
+   "level": "intermediate",
+   "tags": "gemini llm api prompt engineering embeddings function calling generative ai",
+   "careers": "ai engineer,software developer,backend developer",
+   "summary": "Official guides for the Gemini API: prompting, structured output, embeddings, function calling and long context."
+  },
+  {
+   "id": "prompt-guide",
+   "title": "Prompt Engineering Guide",
+   "url": "https://www.promptingguide.ai/",
+   "provider": "DAIR.AI",
+   "level": "intermediate",
+   "tags": "prompt engineering llm techniques rag few shot chain of thought agents",
+   "careers": "ai engineer,software developer,data scientist",
+   "summary": "A community guide to prompting techniques, retrieval-augmented generation, agents and evaluating LLM applications."
+  },
+  {
+   "id": "docker-start",
+   "title": "Docker: Get started",
+   "url": "https://docs.docker.com/get-started/",
+   "provider": "Docker",
+   "level": "intermediate",
+   "tags": "docker containers images compose deployment devops",
+   "careers": "devops engineer,backend developer,cloud engineer",
+   "summary": "The official hands-on guide to building images, running containers and using Docker Compose."
+  },
+  {
+   "id": "k8s-tutorials",
+   "title": "Kubernetes Tutorials",
+   "url": "https://kubernetes.io/docs/tutorials/",
+   "provider": "Kubernetes",
+   "level": "advanced",
+   "tags": "kubernetes containers orchestration deployment devops cloud",
+   "careers": "devops engineer,cloud engineer",
+   "summary": "Official tutorials covering the basics of deploying and scaling applications on Kubernetes."
+  },
+  {
+   "id": "aws-skillbuilder",
+   "title": "AWS Skill Builder",
+   "url": "https://explore.skillbuilder.aws/",
+   "provider": "Amazon Web Services",
+   "level": "beginner",
+   "tags": "aws cloud computing certification storage compute networking",
+   "careers": "cloud engineer,devops engineer",
+   "summary": "Free and paid courses on AWS cloud fundamentals, with practice for entry-level certifications."
+  },
+  {
+   "id": "ms-learn",
+   "title": "Microsoft Learn",
+   "url": "https://learn.microsoft.com/en-us/training/",
+   "provider": "Microsoft",
+   "level": "beginner",
+   "tags": "azure cloud power bi sql dotnet certification learning paths",
+   "careers": "cloud engineer,data analyst,software developer",
+   "summary": "Free learning paths for Azure, Power BI, data and development, many with sandbox labs."
+  },
+  {
+   "id": "google-cloud-skills",
+   "title": "Google Cloud Skills Boost",
+   "url": "https://www.cloudskillsboost.google/",
+   "provider": "Google Cloud",
+   "level": "intermediate",
+   "tags": "google cloud gcp cloud labs certification data engineering",
+   "careers": "cloud engineer,devops engineer,data engineer",
+   "summary": "Hands-on labs and courses for Google Cloud services and associate-level certifications."
+  },
+  {
+   "id": "owasp-top10",
+   "title": "OWASP Top 10",
+   "url": "https://owasp.org/www-project-top-ten/",
+   "provider": "OWASP",
+   "level": "intermediate",
+   "tags": "web security vulnerabilities injection authentication secure coding",
+   "careers": "cybersecurity analyst,backend developer,software developer",
+   "summary": "The standard awareness document on the most critical web application security risks."
+  },
+  {
+   "id": "tryhackme",
+   "title": "TryHackMe",
+   "url": "https://tryhackme.com/",
+   "provider": "TryHackMe",
+   "level": "beginner",
+   "tags": "cybersecurity hacking networking linux labs ctf penetration testing",
+   "careers": "cybersecurity analyst",
+   "summary": "Guided, browser-based labs that teach security fundamentals and hands-on defensive and offensive skills."
+  },
+  {
+   "id": "pytest-docs",
+   "title": "pytest Documentation",
+   "url": "https://docs.pytest.org/en/stable/",
+   "provider": "pytest",
+   "level": "beginner",
+   "tags": "testing pytest unit tests fixtures python quality assurance",
+   "careers": "qa engineer,software developer,backend developer",
+   "summary": "The official guide to writing and running automated tests in Python, including fixtures and parametrisation."
+  },
+  {
+   "id": "selenium-docs",
+   "title": "Selenium Documentation",
+   "url": "https://www.selenium.dev/documentation/",
+   "provider": "Selenium",
+   "level": "intermediate",
+   "tags": "selenium browser automation testing end to end qa",
+   "careers": "qa engineer",
+   "summary": "Official documentation for automating web browsers to run end-to-end tests."
+  },
+  {
+   "id": "postman-learning",
+   "title": "Postman Learning Center",
+   "url": "https://learning.postman.com/",
+   "provider": "Postman",
+   "level": "beginner",
+   "tags": "api testing postman rest requests collections automation qa",
+   "careers": "qa engineer,backend developer",
+   "summary": "Guides for exploring, testing and automating APIs with Postman."
+  },
+  {
+   "id": "istqb",
+   "title": "ISTQB Certified Tester Foundation Level",
+   "url": "https://www.istqb.org/certifications/certified-tester-foundation-level",
+   "provider": "ISTQB",
+   "level": "beginner",
+   "tags": "software testing certification test design sdlc qa",
+   "careers": "qa engineer",
+   "summary": "The international foundation-level certification in software testing concepts and techniques."
+  },
+  {
+   "id": "atlassian-agile",
+   "title": "Atlassian Agile Coach",
+   "url": "https://www.atlassian.com/agile",
+   "provider": "Atlassian",
+   "level": "beginner",
+   "tags": "agile scrum kanban sdlc project management sprint",
+   "careers": "software developer,qa engineer,project manager",
+   "summary": "Plain-language guides to agile, Scrum, Kanban and how software teams plan and deliver work."
+  },
+  {
+   "id": "neetcode",
+   "title": "NeetCode Roadmap",
+   "url": "https://neetcode.io/roadmap",
+   "provider": "NeetCode",
+   "level": "intermediate",
+   "tags": "data structures algorithms coding interview leetcode practice",
+   "careers": "software developer,any technical career",
+   "summary": "A curated order of coding-interview problems grouped by topic, with explanations."
+  },
+  {
+   "id": "leetcode",
+   "title": "LeetCode",
+   "url": "https://leetcode.com/problemset/",
+   "provider": "LeetCode",
+   "level": "intermediate",
+   "tags": "coding interview practice algorithms data structures problems",
+   "careers": "software developer,any technical career",
+   "summary": "A large set of coding problems for practising algorithms and data structures before interviews."
+  },
+  {
+   "id": "tech-dev-guide",
+   "title": "Google Tech Dev Guide",
+   "url": "https://techdevguide.withgoogle.com/",
+   "provider": "Google",
+   "level": "intermediate",
+   "tags": "interview preparation algorithms resume career technical",
+   "careers": "software developer,any technical career",
+   "summary": "Free guidance on preparing for technical interviews, with study plans and practice topics."
+  },
+  {
+   "id": "android-courses",
+   "title": "Android Basics with Compose",
+   "url": "https://developer.android.com/courses/android-basics-compose/course",
+   "provider": "Android Developers",
+   "level": "beginner",
+   "tags": "android kotlin jetpack compose mobile apps",
+   "careers": "mobile developer",
+   "summary": "Google's free course for building your first Android apps with Kotlin and Jetpack Compose."
+  },
+  {
+   "id": "flutter-learn",
+   "title": "Flutter: Learn",
+   "url": "https://docs.flutter.dev/get-started/learn-flutter",
+   "provider": "Flutter",
+   "level": "beginner",
+   "tags": "flutter dart mobile cross platform apps ui",
+   "careers": "mobile developer",
+   "summary": "Official starting point for building cross-platform mobile apps with Flutter and Dart."
+  },
+  {
+   "id": "tableau-learn",
+   "title": "Tableau Free Training Videos",
+   "url": "https://www.tableau.com/learn/training",
+   "provider": "Tableau",
+   "level": "beginner",
+   "tags": "tableau data visualization dashboards business intelligence analytics",
+   "careers": "data analyst",
+   "summary": "Free video lessons on connecting data and building charts and dashboards in Tableau."
+  },
+  {
+   "id": "powerbi-learn",
+   "title": "Power BI Learning Path",
+   "url": "https://learn.microsoft.com/en-us/training/powerbi/",
+   "provider": "Microsoft",
+   "level": "beginner",
+   "tags": "power bi dashboards data modeling dax business intelligence",
+   "careers": "data analyst",
+   "summary": "Guided modules on loading data, modelling it and building reports and dashboards in Power BI."
+  },
+  {
+   "id": "khan-stats",
+   "title": "Khan Academy: Statistics and Probability",
+   "url": "https://www.khanacademy.org/math/statistics-probability",
+   "provider": "Khan Academy",
+   "level": "beginner",
+   "tags": "statistics probability distributions hypothesis testing data science",
+   "careers": "data analyst,data scientist,machine learning engineer",
+   "summary": "Free lessons and practice on the statistics that underpin data analysis and machine learning."
+  },
+  {
+   "id": "ocw-mit",
+   "title": "MIT OpenCourseWare",
+   "url": "https://ocw.mit.edu/",
+   "provider": "MIT",
+   "level": "advanced",
+   "tags": "computer science mathematics free university courses lectures",
+   "careers": "software developer,data scientist",
+   "summary": "Free lecture notes, assignments and videos from MIT courses in computing and mathematics."
+  },
+  {
+   "id": "resume-guide",
+   "title": "Harvard Resume and Cover Letter Guide",
+   "url": "https://careerservices.fas.harvard.edu/resources/create-a-strong-resume/",
+   "provider": "Harvard Career Services",
+   "level": "beginner",
+   "tags": "resume cv cover letter job application writing",
+   "careers": "any career",
+   "summary": "A practical guide to writing a clear, results-focused resume, with examples."
+  },
+  {
+   "id": "linkedin-learning-tips",
+   "title": "LinkedIn Profile Tips",
+   "url": "https://www.linkedin.com/help/linkedin/answer/a554351",
+   "provider": "LinkedIn Help",
+   "level": "beginner",
+   "tags": "linkedin profile networking job search personal branding",
+   "careers": "any career",
+   "summary": "LinkedIn's own guidance on building a complete profile that recruiters can find."
+  },
+  {
+   "id": "star-method",
+   "title": "The STAR Method for Behavioural Interviews",
+   "url": "https://www.indeed.com/career-advice/interviewing/how-to-use-the-star-interview-response-technique",
+   "provider": "Indeed",
+   "level": "beginner",
+   "tags": "interview behavioural questions star method communication",
+   "careers": "any career",
+   "summary": "Explains how to structure interview answers as Situation, Task, Action and Result."
+  }
+ ]
+}

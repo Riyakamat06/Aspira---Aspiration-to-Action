@@ -57,6 +57,15 @@ class FakeAI:
         for piece in ["Practise ", "SQL daily."]:
             yield piece
 
+    async def generate_with_tools(self, contents, *, system, declarations, execute, **kw):
+        from app.services.ai_client import ToolCall, ToolRunResult
+        last = contents[-1].parts[0].text
+        if "how ready" in last:
+            result = await execute("get_readiness_score", {})
+            return ToolRunResult(text=f"Your readiness score is {result['score']}.",
+                                 calls=[ToolCall(name="get_readiness_score")])
+        return ToolRunResult(text=await self.generate_text(contents, system=system), calls=[])
+
 
 @pytest.fixture()
 def env(monkeypatch):
@@ -373,3 +382,24 @@ def test_regenerated_fresh_tasks_are_due_after_the_kept_ones(env):
     new = c.post(f"/api/v1/roadmaps/{first['id']}/regenerate", headers=h, json={}).json()
     fresh = [t["due_date"] for m in new["milestones"][1:] for t in m["tasks"]]
     assert fresh and all(d >= done["due_date"] for d in fresh)
+
+
+def test_chat_uses_tools_for_the_learners_own_progress(env):
+    c = env["client"]
+    h = signup(c)
+    generate(c, h)
+    r = c.post("/api/v1/chat", headers=h, json={"message": "how ready am I for jobs?"}).json()
+    assert r["tools_used"] == ["get_readiness_score"] and "readiness score is" in r["reply"]
+    plain = c.post("/api/v1/chat", headers=h, json={"message": "What should I study this week?"}).json()
+    assert plain["tools_used"] == [] and plain["sources"] == []
+
+
+def test_chat_stream_with_tools_sends_chunks_then_done(env):
+    import json as _json
+    c = env["client"]
+    h = signup(c)
+    generate(c, h)
+    with c.stream("POST", "/api/v1/chat/stream", headers=h, json={"message": "how ready am I?"}) as r:
+        events = [_json.loads(line[6:]) for line in r.iter_lines() if line.startswith("data: ")]
+    assert events[-1]["kind"] == "done" and events[-1]["tools_used"] == ["get_readiness_score"]
+    assert "readiness score is" in "".join(e["text"] for e in events if e["kind"] == "delta")

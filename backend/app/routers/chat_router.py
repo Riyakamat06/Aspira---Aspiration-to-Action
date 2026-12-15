@@ -1,8 +1,10 @@
 """Career chatbot endpoints (feature 3). Login required; limited per user per minute.
 
-    POST /chat           {"message", "dream_id"?} -> {"reply", "in_scope", "blocked", "notices"}
+    POST /chat           {"message", "dream_id"?} -> {"reply", "in_scope", "blocked", "notices",
+                         "sources" (RAG citations), "tools_used" (function calling)}
     POST /chat/stream    same input; Server-Sent Events: lines ``data: {json}`` with
-                         {"kind": "delta", "text"} ... then {"kind": "done", "notices": [...]}
+                         {"kind": "delta", "text"} ... then {"kind": "done", "notices": [...], "sources": [...],
+                         "tools_used": [...]}
                          or {"kind": "refused", "text"} / {"kind": "error", "text"}.
     GET  /chat/history?dream_id=&limit=   saved messages, oldest first (Sonali's ChatMessageResponse)
 
@@ -24,6 +26,7 @@ from app.models.user import User
 from app.schemas.chat_schema import ChatMessageResponse, ChatRequest, ChatResponse
 from app.services import chat_flow_service, chat_service
 from app.services.ai_client import AIBlockedError, AIError
+from app.services.chat_tools import ToolBox
 from app.services.scope_guard import normalise
 
 router = APIRouter(prefix="/chat", tags=["Chat"])
@@ -34,6 +37,8 @@ class ChatReplyResponse(ChatResponse):
     in_scope: bool = True
     blocked: bool = False
     notices: list[str] = []
+    sources: list[dict] = []     # RAG: the resources the answer cites ({id, title, url, provider, ...})
+    tools_used: list[str] = []   # function calling: which tools the model used (e.g. get_readiness_score)
 
 
 def _save_in_new_session(user_id: int, dream_id, question: str, answer: str) -> None:
@@ -45,12 +50,14 @@ def _save_in_new_session(user_id: int, dream_id, question: str, answer: str) -> 
 async def chat(data: ChatRequest, user: User = Depends(get_current_user), db=Depends(get_db)):
     user_id = user.id
     prep = await run_in_threadpool(chat_flow_service.prepare_chat, db, user_id, data.dream_id)
+    prep.ctx.tools = ToolBox(user_id, data.dream_id, SessionLocal)
     result = await chat_service.reply(data.message, prep.history, prep.ctx)
     if result.in_scope and not result.blocked:
         question = normalise(data.message, max_chars=settings.chat_message_max_chars)
         await run_in_threadpool(chat_flow_service.save_exchange, db, user_id, data.dream_id, question, result.text)
     return ChatReplyResponse(reply=result.text, in_scope=result.in_scope, blocked=result.blocked,
-                             notices=result.notices)
+                             notices=result.notices, sources=[x.model_dump() for x in result.sources],
+                             tools_used=result.tools_used)
 
 
 def _sse(payload: dict) -> str:
@@ -62,6 +69,7 @@ async def chat_stream(data: ChatRequest, user: User = Depends(get_current_user),
     user_id = user.id
     prep = await run_in_threadpool(chat_flow_service.prepare_chat, db, user_id, data.dream_id)
     question = normalise(data.message, max_chars=settings.chat_message_max_chars)
+    prep.ctx.tools = ToolBox(user_id, data.dream_id, SessionLocal)
 
     async def events():
         parts: list[str] = []

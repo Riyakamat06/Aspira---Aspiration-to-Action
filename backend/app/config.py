@@ -46,6 +46,13 @@ class Settings(BaseSettings):
     gemini_model: str = "gemini-3.8-flash"
     # Comma-separated backup models, tried in order when the main one is overloaded (503/429) or missing (404).
     gemini_fallback_models: str = ""
+    # RAG (retrieval-augmented generation) and tool use for the chatbot
+    gemini_embedding_model: str = "gemini-embedding-001"
+    rag_enabled: bool = True
+    rag_top_k: int = Field(default=4, ge=1, le=10)
+    rag_min_score: float = Field(default=0.5, ge=0.0, le=1.0)  # cosine similarity needed to count as relevant
+    tool_use_enabled: bool = True
+    max_tool_rounds: int = Field(default=3, ge=1, le=6)
     gemini_timeout_seconds: float = Field(default=45.0, gt=0)
     gemini_max_retries: int = Field(default=3, ge=0, le=6)
     gemini_max_concurrency: int = Field(default=8, ge=1, le=64)

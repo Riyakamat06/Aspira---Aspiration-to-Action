@@ -10,6 +10,7 @@ Features
 * Per-call timeout, exponential back-off with jitter on 429/5xx/timeouts.
 * Small circuit breaker: after repeated hard failures calls fail fast for a
   cool-down instead of piling up.
+* ``embed_texts`` (embeddings for RAG) and ``generate_with_tools`` (function calling).
 * Safety-block and empty-response detection → typed exceptions the API layer
   can map to clean HTTP errors.
 """
@@ -20,7 +21,7 @@ import json
 import logging
 import random
 import time
-from typing import AsyncIterator, Sequence, TypeVar
+from typing import AsyncIterator, Awaitable, Callable, Sequence, TypeVar
 
 from google import genai
 from google.genai import errors as genai_errors
@@ -48,6 +49,16 @@ class AIBlockedError(AIError):
 
 class AIResponseError(AIError):
     """Provider answered but the output was empty or failed schema validation."""
+
+
+class ToolCall(BaseModel):
+    name: str
+    args: dict = {}
+
+
+class ToolRunResult(BaseModel):
+    text: str
+    calls: list[ToolCall] = []
 
 
 # ── Circuit breaker ────────────────────────────────────────────────────────
@@ -165,6 +176,67 @@ class GeminiClient:
         self._breaker.failure()
         raise AIUnavailableError(f"AI provider error: {last}") from last
 
+
+    # ── embeddings (used by RAG) ───────────────────────────────────────────
+    async def embed_texts(self, texts: Sequence[str], *, task_type: str = "RETRIEVAL_DOCUMENT") -> list[list[float]]:
+        """Turn texts into embedding vectors (lists of floats), one per text, in the same order.
+
+        ``task_type`` tells the model what the vector is for: RETRIEVAL_DOCUMENT for stored passages,
+        RETRIEVAL_QUERY for the user's question. Long lists are sent in batches of 50.
+        """
+        out: list[list[float]] = []
+        texts = list(texts)
+        for i in range(0, len(texts), 50):
+            batch = texts[i:i + 50]
+            resp = await self._call(
+                lambda m, b=batch: self._client.aio.models.embed_content(
+                    model=m, contents=b, config=types.EmbedContentConfig(task_type=task_type)),
+                models=[settings.gemini_embedding_model])
+            vectors = [list(e.values) for e in (resp.embeddings or [])]
+            if len(vectors) != len(batch):
+                raise AIResponseError("Embedding model returned the wrong number of vectors.")
+            out.extend(vectors)
+        return out
+
+    # ── function calling (tool use) ────────────────────────────────────────
+    async def generate_with_tools(self, contents: Sequence[types.Content], *, system: str,
+                                  declarations: Sequence[types.FunctionDeclaration],
+                                  execute: Callable[[str, dict], Awaitable[dict]],
+                                  temperature: float = 0.5, max_tokens: int | None = None,
+                                  max_rounds: int | None = None) -> "ToolRunResult":
+        """Let the model call our functions, run them, hand the results back, repeat until it answers.
+
+        ``declarations`` describe the functions (name, purpose, parameters). ``execute(name, args)`` runs one
+        and returns a JSON-friendly dict. The loop is capped at ``max_rounds`` so a confused model cannot
+        spin forever; after the cap the model is asked to answer with what it has.
+        """
+        max_rounds = max_rounds or settings.max_tool_rounds
+        history = list(contents)
+        calls: list[ToolCall] = []
+        for round_no in range(max_rounds + 1):
+            cfg = self._config(system, temperature, max_tokens or settings.gemini_chat_max_output_tokens)
+            if round_no < max_rounds:  # the last round has no tools, which forces a written answer
+                cfg.tools = [types.Tool(function_declarations=list(declarations))]
+                cfg.automatic_function_calling = types.AutomaticFunctionCallingConfig(disable=True)
+            resp = await self._call(lambda m, c=history, g=cfg: self._client.aio.models.generate_content(
+                model=m, contents=c, config=g))
+            requested = list(getattr(resp, "function_calls", None) or [])
+            if not requested:
+                return ToolRunResult(text=self._extract_text(resp), calls=calls)
+            history.append(resp.candidates[0].content)  # keep the model's own turn (incl. any signatures)
+            parts = []
+            for fc in requested:
+                args = dict(fc.args or {})
+                try:
+                    result = await execute(fc.name, args)
+                except Exception as exc:  # a failing tool must not break the chat
+                    log.warning("tool %s failed: %s", fc.name, exc)
+                    result = {"error": "This information is not available right now."}
+                calls.append(ToolCall(name=fc.name, args=args))
+                parts.append(types.Part.from_function_response(name=fc.name, response={"result": result}))
+            history.append(types.Content(role="user", parts=parts))
+        raise AIResponseError("Model kept calling tools without answering.")
+
     # ── internals ──────────────────────────────────────────────────────────
     def _config(self, system: str, temperature: float, max_tokens: int) -> types.GenerateContentConfig:
         return types.GenerateContentConfig(
@@ -193,11 +265,11 @@ class GeminiClient:
             return False
         return GeminiClient._is_retryable(exc) or getattr(exc, "code", None) == 404
 
-    async def _call(self, factory):
+    async def _call(self, factory, models: list[str] | None = None):
         if not self._breaker.allow():
             raise AIUnavailableError("AI service is cooling down; try again shortly.")
         last: Exception | None = None
-        chain = self._model_chain()
+        chain = models or self._model_chain()
         for mi, model in enumerate(chain):
             retries = self._retries_for(mi, len(chain))
             for attempt in range(retries + 1):

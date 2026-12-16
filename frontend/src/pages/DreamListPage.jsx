@@ -2,112 +2,92 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import useAuth from "../hooks/useAuth";
+import dreamApi from "../api/dreamApi";
 
 function DreamListPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
 
   const [dreams, setDreams] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [deletingId, setDeletingId] = useState(null);
 
-  // Create a separate storage key for each logged-in account
-  const userId = user?.id || user?._id || user?.email;
-  const storageKey = userId ? `aspiraDreams_${userId}` : null;
-
-  // Load only this user's dreams
+  // Fetch dreams from the backend
   useEffect(() => {
-    if (!storageKey) {
-      setDreams([]);
-      return;
-    }
+    let cancelled = false;
 
-    try {
-      const savedDreams = JSON.parse(
-        localStorage.getItem(storageKey) || "[]"
-      );
+    const loadDreams = async () => {
+      try {
+        setLoading(true);
+        setError("");
 
-      setDreams(Array.isArray(savedDreams) ? savedDreams : []);
-    } catch {
-      setDreams([]);
-    }
-  }, [storageKey]);
+        const response = await dreamApi.getAllDreams();
 
-  // Count completed tasks
-  const completedTasks = dreams.reduce((total, dream) => {
-    const phases = Array.isArray(dream.roadmapTasks)
-      ? dream.roadmapTasks
-      : [];
+        const dreamList = Array.isArray(response)
+          ? response
+          : Array.isArray(response?.dreams)
+          ? response.dreams
+          : [];
 
-    const completed = phases.reduce((count, phase) => {
-      const tasks = Array.isArray(phase.tasks) ? phase.tasks : [];
+        if (!cancelled) {
+          setDreams(dreamList);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(err.message || "Unable to load your dreams.");
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    };
 
-      return (
-        count +
-        tasks.filter(
-          (task) => typeof task === "object" && task.completed
-        ).length
-      );
-    }, 0);
+    loadDreams();
 
-    return total + completed;
-  }, 0);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
-  // Delete a dream belonging to the current account
-  const handleDelete = (id) => {
-    if (!storageKey) return;
-
+  // Delete a dream through the backend
+  const handleDelete = async (id) => {
     const confirmed = window.confirm(
       "Are you sure you want to delete this dream?"
     );
 
     if (!confirmed) return;
 
-    const updatedDreams = dreams.filter(
-      (dream) => dream.id !== id
-    );
+    try {
+      setDeletingId(id);
+      setError("");
 
-    setDreams(updatedDreams);
+      await dreamApi.deleteDream(id);
 
-    localStorage.setItem(
-      storageKey,
-      JSON.stringify(updatedDreams)
-    );
-  };
-
-  // Calculate individual dream progress
-  const getDreamProgress = (dream) => {
-    const phases = Array.isArray(dream.roadmapTasks)
-      ? dream.roadmapTasks
-      : [];
-
-    const tasks = phases.flatMap((phase) =>
-      Array.isArray(phase.tasks) ? phase.tasks : []
-    );
-
-    if (tasks.length === 0) return 0;
-
-    const completed = tasks.filter(
-      (task) => typeof task === "object" && task.completed
-    ).length;
-
-    return Math.round((completed / tasks.length) * 100);
+      setDreams((previous) =>
+        previous.filter((dream) => dream.id !== id)
+      );
+    } catch (err) {
+      setError(err.message || "Unable to delete this dream.");
+    } finally {
+      setDeletingId(null);
+    }
   };
 
   const userName = user?.name || "Achiever";
 
-  const careerAreas = new Set(
-    dreams.map((dream) => dream.category).filter(Boolean)
-  ).size;
+  const activeDreams = dreams.filter(
+    (dream) => dream.status !== "completed"
+  ).length;
 
-  const roadmapsStarted = dreams.filter(
-    (dream) =>
-      Array.isArray(dream.roadmapTasks) &&
-      dream.roadmapTasks.length > 0
+  const completedDreams = dreams.filter(
+    (dream) => dream.status === "completed"
   ).length;
 
   return (
     <div className="dashboard-layout">
       <main className="dashboard-main">
-
         <header className="dashboard-header">
           <div>
             <p style={{ color: "#6558d3", fontWeight: "600" }}>
@@ -151,21 +131,15 @@ function DreamListPage() {
           </div>
 
           <div className="stat-card">
-            <h3>{careerAreas}</h3>
-            <p>Career Areas</p>
-            <span>🎯 Your interests</span>
+            <h3>{activeDreams}</h3>
+            <p>Active Dreams</p>
+            <span>🎯 Goals in progress</span>
           </div>
 
           <div className="stat-card">
-            <h3>{roadmapsStarted}</h3>
-            <p>Roadmaps Started</p>
-            <span>🗺️ Your learning plans</span>
-          </div>
-
-          <div className="stat-card">
-            <h3>{completedTasks}</h3>
-            <p>Tasks Completed</p>
-            <span>🏆 Your achievements</span>
+            <h3>{completedDreams}</h3>
+            <p>Completed Dreams</p>
+            <span>🏆 Achievements</span>
           </div>
         </section>
 
@@ -179,7 +153,20 @@ function DreamListPage() {
             </div>
           </div>
 
-          {dreams.length === 0 ? (
+          {loading ? (
+            <div className="empty-state">
+              <h3>Loading your dreams...</h3>
+              <p>Please wait while we fetch your data.</p>
+            </div>
+          ) : error && dreams.length === 0 ? (
+            <div className="empty-state">
+              <h3>Unable to load dreams</h3>
+              <p>{error}</p>
+              <button onClick={() => window.location.reload()}>
+                Try Again
+              </button>
+            </div>
+          ) : dreams.length === 0 ? (
             <div className="empty-state">
               <div style={{ fontSize: "55px" }}>🌱</div>
 
@@ -196,14 +183,18 @@ function DreamListPage() {
               </button>
             </div>
           ) : (
-            <div className="dream-cards">
-              {dreams.map((dream) => {
-                const progress = getDreamProgress(dream);
+            <>
+              {error && (
+                <p role="alert" style={{ color: "red" }}>
+                  {error}
+                </p>
+              )}
 
-                return (
+              <div className="dream-cards">
+                {dreams.map((dream) => (
                   <article className="dream-card" key={dream.id}>
                     <span className="dream-category">
-                      {dream.category || "Personal Goal"}
+                      {dream.status || "Your Dream"}
                     </span>
 
                     <h3>{dream.title || "Untitled Dream"}</h3>
@@ -212,34 +203,6 @@ function DreamListPage() {
                       {dream.description ||
                         "Your journey towards achieving this dream begins here."}
                     </p>
-
-                    <div className="dream-info">
-                      <span>
-                        📚 {dream.currentLevel || "Not specified"}
-                      </span>
-
-                      <span>
-                        📅 {dream.timeline || "Flexible"}
-                      </span>
-
-                      <span>
-                        ⏰ {dream.hours || 0} hours/day
-                      </span>
-                    </div>
-
-                    <div className="dream-progress">
-                      <div className="progress-heading">
-                        <span>Learning Progress</span>
-                        <strong>{progress}%</strong>
-                      </div>
-
-                      <div className="progress-track">
-                        <div
-                          className="progress-fill"
-                          style={{ width: `${progress}%` }}
-                        />
-                      </div>
-                    </div>
 
                     <div className="dream-actions">
                       <button
@@ -252,15 +215,18 @@ function DreamListPage() {
 
                       <button
                         className="delete-btn"
+                        disabled={deletingId === dream.id}
                         onClick={() => handleDelete(dream.id)}
                       >
-                        Delete
+                        {deletingId === dream.id
+                          ? "Deleting..."
+                          : "Delete"}
                       </button>
                     </div>
                   </article>
-                );
-              })}
-            </div>
+                ))}
+              </div>
+            </>
           )}
         </section>
       </main>

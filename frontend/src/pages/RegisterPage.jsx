@@ -20,56 +20,74 @@ function RegisterPage() {
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-
-    setForm((prev) => ({
-      ...prev,
-      [name]: value,
-    }));
-
+    setForm((prev) => ({ ...prev, [name]: value }));
     setError("");
     setSuccess("");
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setError("");
+    setSuccess("");
 
-    if (form.name.trim().length < 2) {
+    const name = form.name.trim();
+    const email = form.email.trim().toLowerCase();
+    const password = form.password;
+
+    if (name.length < 2) {
       setError("Please enter your full name.");
       return;
     }
 
-    if (form.password.length < 6) {
+    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+    if (!emailPattern.test(email)) {
+      setError("Please enter a valid email address.");
+      return;
+    }
+
+    if (password.length < 6) {
       setError("Password must contain at least 6 characters.");
       return;
     }
 
-    if (form.password !== form.confirmPassword) {
+    if (password !== form.confirmPassword) {
       setError("Passwords do not match.");
       return;
     }
 
     setLoading(true);
-    setError("");
-    setSuccess("");
 
     try {
-      // Register user through backend API
       await authApi.register({
-        name: form.name.trim(),
-        email: form.email.trim(),
-        password: form.password,
+        name,
+        email,
+        password,
       });
 
-      setSuccess("Account created successfully! Redirecting to login...");
+      setSuccess("Account created successfully! Please sign in.");
 
-      setTimeout(() => {
-        navigate("/login");
-      }, 1500);
+      setForm({
+        name: "",
+        email: "",
+        password: "",
+        confirmPassword: "",
+      });
 
+      setTimeout(() => navigate("/login"), 1200);
     } catch (err) {
-      setError(
-        err.message || "Registration failed. Please try again."
-      );
+      const message =
+        err.message || "Registration failed. Please try again.";
+
+      if (
+        message.toLowerCase().includes("already") ||
+        message.toLowerCase().includes("duplicate") ||
+        message.toLowerCase().includes("exists")
+      ) {
+        setError("This email is already registered. Please sign in.");
+      } else {
+        setError(message);
+      }
     } finally {
       setLoading(false);
     }
@@ -79,59 +97,38 @@ function RegisterPage() {
     <main className="auth-page">
       <div className="auth-card">
         <div style={{ textAlign: "center", marginBottom: "28px" }}>
-          <h2
-            style={{
-              color: "#6558d3",
-              fontSize: "27px",
-              letterSpacing: "3px",
-              fontWeight: "800",
-            }}
-          >
+          <h2 style={{
+            color: "#6558d3",
+            fontSize: "27px",
+            letterSpacing: "3px",
+            fontWeight: "800"
+          }}>
             ASPIRA
           </h2>
-
           <p>Aspiration to Action</p>
         </div>
 
         <h1>Create account</h1>
-
-        <p>
-          Start your journey. Turn your aspirations into achievements.
-        </p>
+        <p>Start your journey. Turn your aspirations into achievements.</p>
 
         {error && (
-          <p
-            role="alert"
-            style={{
-              color: "#d9364f",
-              fontSize: "13px",
-              marginTop: "12px",
-            }}
-          >
+          <p role="alert" style={{ color: "#d9364f", fontSize: "13px" }}>
             {error}
           </p>
         )}
 
         {success && (
-          <p
-            role="status"
-            style={{
-              color: "#16a34a",
-              fontSize: "13px",
-              marginTop: "12px",
-            }}
-          >
+          <p role="status" style={{ color: "#16a34a", fontSize: "13px" }}>
             {success}
           </p>
         )}
 
         <form onSubmit={handleSubmit}>
           <label htmlFor="name">Full name</label>
-
           <input
             id="name"
-            type="text"
             name="name"
+            type="text"
             placeholder="Enter your full name"
             value={form.name}
             onChange={handleChange}
@@ -140,11 +137,10 @@ function RegisterPage() {
           />
 
           <label htmlFor="email">Email address</label>
-
           <input
             id="email"
-            type="email"
             name="email"
+            type="email"
             placeholder="Enter your email"
             value={form.email}
             onChange={handleChange}
@@ -153,12 +149,11 @@ function RegisterPage() {
           />
 
           <label htmlFor="password">Password</label>
-
           <div style={{ position: "relative" }}>
             <input
               id="password"
-              type={showPassword ? "text" : "password"}
               name="password"
+              type={showPassword ? "text" : "password"}
               placeholder="Create a password"
               value={form.password}
               onChange={handleChange}
@@ -166,7 +161,6 @@ function RegisterPage() {
               style={{ paddingRight: "75px" }}
               required
             />
-
             <button
               type="button"
               onClick={() => setShowPassword((prev) => !prev)}
@@ -188,11 +182,10 @@ function RegisterPage() {
           </div>
 
           <label htmlFor="confirmPassword">Confirm password</label>
-
           <input
             id="confirmPassword"
-            type={showPassword ? "text" : "password"}
             name="confirmPassword"
+            type={showPassword ? "text" : "password"}
             placeholder="Re-enter your password"
             value={form.confirmPassword}
             onChange={handleChange}
@@ -205,25 +198,11 @@ function RegisterPage() {
           </button>
         </form>
 
-        <p
-          style={{
-            textAlign: "center",
-            marginTop: "25px",
-            marginBottom: 0,
-          }}
-        >
-          Already have an account?{" "}
-          <Link to="/login">Sign in</Link>
+        <p style={{ textAlign: "center", marginTop: "25px" }}>
+          Already have an account? <Link to="/login">Sign in</Link>
         </p>
 
-        <p
-          style={{
-            textAlign: "center",
-            fontSize: "11px",
-            marginTop: "22px",
-            marginBottom: 0,
-          }}
-        >
+        <p style={{ textAlign: "center", fontSize: "11px", marginTop: "22px" }}>
           Every big achievement starts with a dream.
         </p>
       </div>

@@ -7,13 +7,13 @@ import React, {
 export const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
-
   const [user, setUser] = useState(() => {
     try {
       return JSON.parse(
         localStorage.getItem("aspira_user")
       ) || null;
     } catch {
+      localStorage.removeItem("aspira_user");
       return null;
     }
   });
@@ -22,23 +22,21 @@ export function AuthProvider({ children }) {
     return localStorage.getItem("aspira_token") || null;
   });
 
-  // Get a consistent unique account identifier
   const userId =
     user?.id ||
     user?._id ||
+    user?.user_id ||
     user?.email?.trim().toLowerCase() ||
     null;
 
-  // Login
   const login = (userData, newToken) => {
-
-    if (!userData) {
-      throw new Error("User information is missing.");
+    if (!userData || typeof userData !== "object") {
+      throw new Error("Valid user information is required.");
     }
 
-    // Clear previous account session
-    localStorage.removeItem("aspira_user");
-    localStorage.removeItem("aspira_token");
+    if (typeof newToken !== "string" || !newToken.trim()) {
+      throw new Error("Authentication token is missing.");
+    }
 
     const normalizedUser = {
       ...userData,
@@ -52,17 +50,13 @@ export function AuthProvider({ children }) {
       JSON.stringify(normalizedUser)
     );
 
-    if (newToken) {
-      localStorage.setItem("aspira_token", newToken);
-    }
+    localStorage.setItem("aspira_token", newToken);
 
     setUser(normalizedUser);
-    setToken(newToken || null);
+    setToken(newToken);
   };
 
-  // Logout
   const logout = () => {
-
     localStorage.removeItem("aspira_user");
     localStorage.removeItem("aspira_token");
 
@@ -70,9 +64,7 @@ export function AuthProvider({ children }) {
     setToken(null);
   };
 
-  // Update user information
   const updateUser = (updatedData) => {
-
     if (!user) return;
 
     const updatedUser = {
@@ -111,4 +103,3 @@ export function AuthProvider({ children }) {
 }
 
 export default AuthContext;
-

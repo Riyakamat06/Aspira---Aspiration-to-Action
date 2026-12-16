@@ -1,71 +1,65 @@
 
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import dreamApi from "../api/dreamApi";
+import roadmapApi from "../api/roadmapApi";
+import apiClient from "../api/apiClient";
 
-const defaultTasks = [
-  {
-    phase: "Phase 1",
-    title: "Explore & Plan",
-    duration: "Week 1",
-    tasks: [
-      "Understand your career goal",
-      "Research required skills and qualifications",
-      "Create a learning schedule",
-    ],
-  },
-  {
-    phase: "Phase 2",
-    title: "Build Your Foundation",
-    duration: "Weeks 2–4",
-    tasks: [
-      "Learn the fundamental concepts",
-      "Study important topics",
-      "Practice beginner-level exercises",
-    ],
-  },
-  {
-    phase: "Phase 3",
-    title: "Practice & Build",
-    duration: "Weeks 5–8",
-    tasks: [
-      "Work on practical exercises",
-      "Complete a mini project",
-      "Improve your skills through regular practice",
-    ],
-  },
-  {
-    phase: "Phase 4",
-    title: "Prepare for Opportunities",
-    duration: "Weeks 9–12",
-    tasks: [
-      "Build your portfolio or resume",
-      "Complete a final project",
-      "Prepare for interviews or applications",
-    ],
-  },
-];
+function getRoadmapData(response) {
+  const data = response?.data || response;
 
-// Convert old string tasks into objects
-function normalizeTasks(roadmapTasks) {
-  const source = Array.isArray(roadmapTasks) && roadmapTasks.length
-    ? roadmapTasks
-    : defaultTasks;
+  if (Array.isArray(data)) return data[0] || null;
 
-  return source.map((phase, index) => ({
-    ...phase,
-    phase: phase.phase || `Phase ${index + 1}`,
-    title: phase.title || `Learning Phase ${index + 1}`,
-    duration: phase.duration || "Flexible",
-    tasks: (Array.isArray(phase.tasks) ? phase.tasks : []).map((task) =>
-      typeof task === "string"
-        ? { title: task, completed: false }
-        : {
-            ...task,
-            title: task.title || "Untitled task",
-            completed: Boolean(task.completed),
-          }
-    ),
-  }));
+  if (Array.isArray(data?.roadmaps)) {
+    return data.roadmaps[0] || null;
+  }
+
+  if (Array.isArray(data?.items)) {
+    return data.items[0] || null;
+  }
+
+  return data?.roadmap || data;
+}
+
+function normalizePhases(roadmap) {
+  const source =
+    roadmap?.phases ||
+    roadmap?.milestones ||
+    roadmap?.roadmap_tasks ||
+    roadmap?.tasks ||
+    [];
+
+  if (!Array.isArray(source)) return [];
+
+  return source.map((phase, index) => {
+    const phaseTasks = Array.isArray(phase.tasks)
+      ? phase.tasks
+      : Array.isArray(phase.activities)
+      ? phase.activities
+      : [];
+
+    return {
+      id: phase.id,
+      phase: phase.phase || phase.name || `Phase ${index + 1}`,
+      title:
+        phase.title || phase.name || `Learning Phase ${index + 1}`,
+      duration: phase.duration || phase.timeline || "Flexible",
+      tasks: phaseTasks.map((task, taskIndex) => ({
+        id: typeof task === "object" ? task.id : null,
+        title:
+          typeof task === "string"
+            ? task
+            : task.title || task.name || `Task ${taskIndex + 1}`,
+        status:
+          typeof task === "string"
+            ? "pending"
+            : task.status || (task.completed ? "completed" : "pending"),
+        completed:
+          typeof task === "object" &&
+          (task.completed === true || task.status === "completed"),
+      })),
+    };
+  });
 }
 
 function RoadmapPage() {
@@ -73,114 +67,138 @@ function RoadmapPage() {
   const navigate = useNavigate();
 
   const [dream, setDream] = useState(null);
-  const [tasks, setTasks] = useState([]);
+  const [roadmap, setRoadmap] = useState(null);
+  const [phases, setPhases] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [updatingTask, setUpdatingTask] = useState(null);
 
-  // Load selected dream
+  // Fetch dream and its roadmap from the backend.
   useEffect(() => {
-    try {
-      const savedDreams = JSON.parse(
-        localStorage.getItem("aspiraDreams") || "[]"
-      );
+    let cancelled = false;
 
-      if (!Array.isArray(savedDreams)) {
-        throw new Error("Invalid dream data");
+    async function loadRoadmap() {
+      try {
+        setLoading(true);
+        setError("");
+
+        const dreamResponse = await dreamApi.getDreamById(id);
+        const dreamData =
+          dreamResponse?.dream ||
+          dreamResponse?.data ||
+          dreamResponse;
+
+        // Correct API method: getRoadmaps(dreamId)
+        const roadmapResponse = await roadmapApi.getRoadmaps(id);
+
+        const roadmapData = getRoadmapData(roadmapResponse);
+
+        if (!roadmapData) {
+          throw new Error(
+            "No generated roadmap was found for this dream."
+          );
+        }
+
+        const normalized = normalizePhases(roadmapData);
+
+        if (cancelled) return;
+
+        setDream(dreamData);
+        setRoadmap(roadmapData);
+        setPhases(normalized);
+
+        if (normalized.length === 0) {
+          setError(
+            "The generated roadmap does not contain any learning phases yet."
+          );
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(err.message || "Unable to load your roadmap.");
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
-
-      const selectedDream = savedDreams.find(
-        (item) => String(item.id) === String(id)
-      );
-
-      if (!selectedDream) {
-        navigate("/dreams", { replace: true });
-        return;
-      }
-
-      const normalizedTasks = normalizeTasks(
-        selectedDream.roadmapTasks
-      );
-
-      setDream(selectedDream);
-      setTasks(normalizedTasks);
-
-      // Save the default roadmap if one does not exist
-      if (
-        !Array.isArray(selectedDream.roadmapTasks) ||
-        selectedDream.roadmapTasks.length === 0
-      ) {
-        const updatedDreams = savedDreams.map((item) =>
-          String(item.id) === String(id)
-            ? { ...item, roadmapTasks: normalizedTasks }
-            : item
-        );
-
-        localStorage.setItem(
-          "aspiraDreams",
-          JSON.stringify(updatedDreams)
-        );
-      }
-    } catch (err) {
-      console.error("Roadmap loading error:", err);
-      setError("Unable to load your roadmap. Please try again.");
     }
-  }, [id, navigate]);
 
-  // Save updated tasks
-  const saveTasks = (updatedTasks) => {
+    if (id) {
+      loadRoadmap();
+    } else {
+      setError("Dream ID is missing.");
+      setLoading(false);
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [id]);
+
+  // Update task completion through the backend.
+  const updateTask = async (phaseIndex, taskIndex) => {
+    const phase = phases[phaseIndex];
+    const task = phase?.tasks?.[taskIndex];
+
+    if (!task?.id) {
+      setError(
+        "This task does not have a backend task ID, so its progress cannot be saved."
+      );
+      return;
+    }
+
+    const nextCompleted = !task.completed;
+    const nextStatus = nextCompleted ? "completed" : "pending";
+
     try {
-      const savedDreams = JSON.parse(
-        localStorage.getItem("aspiraDreams") || "[]"
+      setUpdatingTask(task.id);
+      setError("");
+
+      await apiClient.patch(`/tasks/${task.id}/status`, {
+        status: nextStatus,
+      });
+
+      setPhases((previous) =>
+        previous.map((item, pIndex) =>
+          pIndex !== phaseIndex
+            ? item
+            : {
+                ...item,
+                tasks: item.tasks.map((currentTask, tIndex) =>
+                  tIndex !== taskIndex
+                    ? currentTask
+                    : {
+                        ...currentTask,
+                        completed: nextCompleted,
+                        status: nextStatus,
+                      }
+                ),
+              }
+        )
       );
-
-      if (!Array.isArray(savedDreams)) {
-        throw new Error("Invalid dream data");
-      }
-
-      const updatedDreams = savedDreams.map((item) =>
-        String(item.id) === String(id)
-          ? { ...item, roadmapTasks: updatedTasks }
-          : item
-      );
-
-      localStorage.setItem(
-        "aspiraDreams",
-        JSON.stringify(updatedDreams)
-      );
-
-      setTasks(updatedTasks);
     } catch (err) {
-      console.error("Task saving error:", err);
-      setError("Unable to save your progress. Please try again.");
+      setError(err.message || "Unable to update task progress.");
+    } finally {
+      setUpdatingTask(null);
     }
   };
 
-  // Check or uncheck a task
-  const updateTask = (phaseIndex, taskIndex) => {
-    const updatedTasks = tasks.map((phase, pIndex) => {
-      if (pIndex !== phaseIndex) return phase;
-
-      return {
-        ...phase,
-        tasks: phase.tasks.map((task, tIndex) => {
-          if (tIndex !== taskIndex) return task;
-
-          return {
-            ...task,
-            completed: !task.completed,
-          };
-        }),
-      };
-    });
-
-    setError("");
-    saveTasks(updatedTasks);
-  };
+  if (loading) {
+    return (
+      <main style={styles.page}>
+        <div style={styles.messageCard}>
+          <h2>Loading your roadmap...</h2>
+          <p>Please wait while we fetch your learning journey.</p>
+        </div>
+      </main>
+    );
+  }
 
   if (error && !dream) {
     return (
       <main style={styles.page}>
-        <div style={styles.errorCard}>
-          <h2>Something went wrong</h2>
+        <div style={styles.messageCard}>
+          <h2>Unable to load roadmap</h2>
           <p>{error}</p>
           <button
             style={styles.primaryButton}
@@ -193,26 +211,19 @@ function RoadmapPage() {
     );
   }
 
-  if (!dream) return null;
-
-  // Calculate overall progress
-  const allTasks = tasks.flatMap((phase) => phase.tasks);
-
+  const allTasks = phases.flatMap((phase) => phase.tasks);
   const completedTasks = allTasks.filter(
     (task) => task.completed
   ).length;
-
   const totalTasks = allTasks.length;
 
-  const progress = totalTasks === 0
-    ? 0
-    : Math.round((completedTasks / totalTasks) * 100);
+  const progress = totalTasks
+    ? Math.round((completedTasks / totalTasks) * 100)
+    : 0;
 
   return (
     <main style={styles.page}>
       <div style={styles.container}>
-
-        {/* Back Button */}
         <button
           onClick={() => navigate("/dreams")}
           style={styles.backButton}
@@ -220,37 +231,35 @@ function RoadmapPage() {
           ← Back to Dashboard
         </button>
 
-        {/* Hero Section */}
+        {error && (
+          <p role="alert" style={styles.errorMessage}>
+            {error}
+          </p>
+        )}
+
         <section style={styles.hero}>
           <span style={styles.tag}>YOUR PERSONAL ROADMAP</span>
 
-          <h1 style={styles.heading}>{dream.title}</h1>
+          <h1 style={styles.heading}>
+            {dream?.title || "Your Learning Journey"}
+          </h1>
 
           <p style={styles.description}>
-            Your journey starts here. Follow each phase, complete your
-            tasks, and make consistent progress towards your aspiration.
+            Follow your personalized learning plan, complete your
+            activities, and make consistent progress towards your goal.
           </p>
-
-          <div style={styles.details}>
-            <span>🎯 {dream.category}</span>
-            <span>📅 {dream.timeline}</span>
-            <span>⏰ {dream.hours} per day</span>
-          </div>
         </section>
 
-        {/* Overall Progress */}
         <section style={styles.progressCard}>
           <div style={styles.progressHeader}>
             <div>
               <h2 style={styles.sectionTitle}>Your Progress</h2>
               <p style={styles.muted}>
-                Keep going! Every completed task brings you closer.
+                Every completed task brings you closer.
               </p>
             </div>
 
-            <strong style={styles.percentage}>
-              {progress}%
-            </strong>
+            <strong style={styles.percentage}>{progress}%</strong>
           </div>
 
           <div style={styles.progressTrack}>
@@ -273,111 +282,118 @@ function RoadmapPage() {
           )}
         </section>
 
-        {/* Learning Journey */}
         <div style={styles.roadmapHeading}>
-          <div>
-            <h2 style={styles.sectionTitle}>
-              Your Learning Journey
-            </h2>
+          <h2 style={styles.sectionTitle}>Your Learning Journey</h2>
+          <p style={styles.muted}>
+            Complete the activities in each phase at your own pace.
+          </p>
+        </div>
 
-            <p style={styles.muted}>
-              Complete the activities in each phase at your own pace.
-            </p>
+        {phases.length === 0 ? (
+          <div style={styles.messageCard}>
+            <h3>No learning phases available</h3>
+            <p>Your generated roadmap has no tasks to display yet.</p>
           </div>
-        </div>
+        ) : (
+          <div style={styles.phases}>
+            {phases.map((phase, phaseIndex) => {
+              const done = phase.tasks.filter(
+                (task) => task.completed
+              ).length;
 
-        {/* Roadmap Phases */}
-        <div style={styles.phases}>
-          {tasks.map((phase, phaseIndex) => {
-            const phaseCompleted = phase.tasks.filter(
-              (task) => task.completed
-            ).length;
+              const total = phase.tasks.length;
+              const phaseProgress = total
+                ? Math.round((done / total) * 100)
+                : 0;
 
-            const phaseTotal = phase.tasks.length;
-
-            const phaseProgress = phaseTotal === 0
-              ? 0
-              : Math.round((phaseCompleted / phaseTotal) * 100);
-
-            return (
-              <section style={styles.phaseCard} key={phase.phase}>
-                <div style={styles.phaseHeader}>
-                  <div>
-                    <span style={styles.phaseTag}>
-                      {phase.phase}
-                    </span>
-
-                    <h3 style={styles.phaseTitle}>
-                      {phase.title}
-                    </h3>
-                  </div>
-
-                  <span style={styles.duration}>
-                    {phase.duration}
-                  </span>
-                </div>
-
-                {/* Phase Progress */}
-                <div style={styles.phaseProgress}>
-                  <div style={styles.phaseProgressHeader}>
-                    <span>Phase progress</span>
-                    <strong>{phaseProgress}%</strong>
-                  </div>
-
-                  <div style={styles.smallProgressTrack}>
-                    <div
-                      style={{
-                        ...styles.smallProgressFill,
-                        width: `${phaseProgress}%`,
-                      }}
-                    />
-                  </div>
-                </div>
-
-                {/* Tasks */}
-                <div style={styles.taskList}>
-                  {phase.tasks.map((task, taskIndex) => (
-                    <label
-                      style={styles.task}
-                      key={taskIndex}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={task.completed}
-                        onChange={() =>
-                          updateTask(phaseIndex, taskIndex)
-                        }
-                        style={styles.checkbox}
-                      />
-
-                      <span
-                        style={{
-                          ...styles.taskText,
-                          textDecoration: task.completed
-                            ? "line-through"
-                            : "none",
-                          opacity: task.completed ? 0.55 : 1,
-                        }}
-                      >
-                        {task.title}
+              return (
+                <section
+                  style={styles.phaseCard}
+                  key={phase.id || phase.phase}
+                >
+                  <div style={styles.phaseHeader}>
+                    <div>
+                      <span style={styles.phaseTag}>
+                        {phase.phase}
                       </span>
+                      <h3 style={styles.phaseTitle}>
+                        {phase.title}
+                      </h3>
+                    </div>
 
-                      {task.completed && (
-                        <span style={styles.completedLabel}>
-                          Done
+                    <span style={styles.duration}>
+                      {phase.duration}
+                    </span>
+                  </div>
+
+                  <div style={styles.phaseProgress}>
+                    <div style={styles.phaseProgressHeader}>
+                      <span>Phase progress</span>
+                      <strong>{phaseProgress}%</strong>
+                    </div>
+
+                    <div style={styles.smallProgressTrack}>
+                      <div
+                        style={{
+                          ...styles.smallProgressFill,
+                          width: `${phaseProgress}%`,
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  <div style={styles.taskList}>
+                    {phase.tasks.map((task, taskIndex) => (
+                      <label
+                        style={styles.task}
+                        key={task.id || taskIndex}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={task.completed}
+                          disabled={
+                            !task.id || updatingTask === task.id
+                          }
+                          onChange={() =>
+                            updateTask(phaseIndex, taskIndex)
+                          }
+                          style={styles.checkbox}
+                        />
+
+                        <span
+                          style={{
+                            ...styles.taskText,
+                            textDecoration: task.completed
+                              ? "line-through"
+                              : "none",
+                            opacity: task.completed ? 0.55 : 1,
+                          }}
+                        >
+                          {task.title}
                         </span>
-                      )}
-                    </label>
-                  ))}
-                </div>
-              </section>
-            );
-          })}
-        </div>
+
+                        {updatingTask === task.id && (
+                          <span style={styles.completedLabel}>
+                            Saving...
+                          </span>
+                        )}
+
+                        {task.completed && (
+                          <span style={styles.completedLabel}>
+                            Done
+                          </span>
+                        )}
+                      </label>
+                    ))}
+                  </div>
+                </section>
+              );
+            })}
+          </div>
+        )}
 
         <p style={styles.footer}>
-          Small steps every day lead to big achievements.
-          Keep moving forward! 💜
+          Small steps every day lead to big achievements. 💜
         </p>
       </div>
     </main>
@@ -393,6 +409,21 @@ const styles = {
   container: {
     maxWidth: "950px",
     margin: "0 auto",
+  },
+  messageCard: {
+    maxWidth: "600px",
+    margin: "70px auto",
+    background: "white",
+    padding: "30px",
+    borderRadius: "16px",
+    textAlign: "center",
+    color: "#55566b",
+  },
+  errorMessage: {
+    color: "#b42318",
+    background: "#fff0ef",
+    padding: "12px",
+    borderRadius: "8px",
   },
   backButton: {
     border: "none",
@@ -428,20 +459,12 @@ const styles = {
     maxWidth: "650px",
     opacity: 0.9,
   },
-  details: {
-    display: "flex",
-    flexWrap: "wrap",
-    gap: "20px",
-    marginTop: "25px",
-    fontSize: "13px",
-  },
   progressCard: {
     background: "white",
     padding: "25px",
     borderRadius: "18px",
     marginBottom: "30px",
     border: "1px solid #ececf4",
-    boxShadow: "0 5px 18px rgba(50,40,100,0.04)",
   },
   progressHeader: {
     display: "flex",
@@ -480,14 +503,12 @@ const styles = {
   progressText: {
     color: "#85869a",
     fontSize: "12px",
-    marginBottom: 0,
     marginTop: "12px",
   },
   successMessage: {
     color: "#16834a",
     fontSize: "13px",
     fontWeight: "600",
-    marginBottom: 0,
   },
   roadmapHeading: {
     marginBottom: "20px",
@@ -529,7 +550,6 @@ const styles = {
     borderRadius: "20px",
     fontSize: "12px",
     fontWeight: "600",
-    whiteSpace: "nowrap",
   },
   phaseProgress: {
     marginBottom: "20px",
@@ -551,7 +571,6 @@ const styles = {
     height: "100%",
     background: "#8175e8",
     borderRadius: "20px",
-    transition: "width 0.3s ease",
   },
   taskList: {
     display: "grid",
@@ -586,14 +605,6 @@ const styles = {
     color: "#85869a",
     fontSize: "13px",
     marginTop: "30px",
-  },
-  errorCard: {
-    maxWidth: "500px",
-    margin: "80px auto",
-    background: "white",
-    padding: "30px",
-    borderRadius: "16px",
-    textAlign: "center",
   },
   primaryButton: {
     background: "#6558d3",

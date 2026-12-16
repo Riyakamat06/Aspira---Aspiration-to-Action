@@ -2,6 +2,8 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import useAuth from "../hooks/useAuth";
+import dreamApi from "../api/dreamApi";
+import roadmapApi from "../api/roadmapApi";
 
 function IntakePage() {
   const navigate = useNavigate();
@@ -15,17 +17,16 @@ function IntakePage() {
     interests: "",
     timeline: "",
     hours: "",
+    learningStyle: "mixed",
   });
 
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  // Identify the logged-in account
-  const userId = user?.id || user?._id || user?.email;
+  // Keep the created dream ID if roadmap generation needs to be retried.
+  const [createdDreamId, setCreatedDreamId] = useState(null);
 
-  const storageKey = userId
-    ? `aspiraDreams_${userId}`
-    : null;
+  const userId = user?.id || user?._id || user?.email;
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -38,17 +39,17 @@ function IntakePage() {
     setError("");
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
 
-    if (!userId || !storageKey) {
+    if (!userId) {
       setError("Please log in before creating a dream.");
       return;
     }
 
-    if (form.title.trim().length < 3) {
-      setError("Please enter a dream title with at least 3 characters.");
+    if (form.title.trim().length < 3 || form.title.trim().length > 120) {
+      setError("Career goal must contain 3 to 120 characters.");
       return;
     }
 
@@ -62,54 +63,72 @@ function IntakePage() {
       return;
     }
 
+    if (!form.timeline || !form.hours || !form.currentLevel) {
+      setError("Please complete all required fields.");
+      return;
+    }
+
+    const hoursPerWeek = Number(form.hours) * 7;
+    const timelineMonths = Number(form.timeline);
+
+    if (hoursPerWeek < 1 || hoursPerWeek > 60) {
+      setError("Your weekly commitment must be between 1 and 60 hours.");
+      return;
+    }
+
     setLoading(true);
 
     try {
-      const savedData = localStorage.getItem(storageKey);
+      let dreamId = createdDreamId;
 
-      const existingDreams = savedData
-        ? JSON.parse(savedData)
-        : [];
+      // Step 1: Save the dream in the backend.
+      if (!dreamId) {
+        const dream = await dreamApi.createDream({
+          title: form.title.trim(),
+          description: form.description.trim(),
+        });
 
-      if (!Array.isArray(existingDreams)) {
-        throw new Error("Invalid dream data");
+        if (!dream?.id) {
+          throw new Error("Dream was saved, but its ID was not returned.");
+        }
+
+        dreamId = dream.id;
+        setCreatedDreamId(dreamId);
       }
 
-      const newDream = {
-        id: Date.now().toString(),
-        userId: String(userId),
-        title: form.title.trim(),
-        category: form.category,
-        description: form.description.trim(),
-        currentLevel: form.currentLevel,
-        interests: form.interests.trim(),
-        timeline: form.timeline,
-        hours: form.hours,
-        roadmapTasks: [],
-        createdAt: new Date().toISOString(),
+      // Step 2: Prepare answers in the exact backend format.
+      const answers = {
+        target_career: form.title.trim(),
+        current_level: form.currentLevel.toLowerCase(),
+        current_skills: form.interests.trim(),
+        hours_per_week: hoursPerWeek,
+        timeline_months: timelineMonths,
+        learning_style: form.learningStyle,
+        extra_context: [
+          `Career category: ${form.category}`,
+          `Additional information: ${form.description.trim()}`,
+        ].join("\n"),
       };
 
-      const updatedDreams = [
-        ...existingDreams,
-        newDream,
-      ];
+      // Step 3: Generate the personalised roadmap.
+      await roadmapApi.generateRoadmap(answers, dreamId);
 
-      localStorage.setItem(
-        storageKey,
-        JSON.stringify(updatedDreams)
-      );
-
+      // Step 4: Open the dreams page.
       navigate("/dreams");
     } catch (err) {
-      console.error("Dream saving error:", err);
-      setError("Unable to save your dream. Please try again.");
+      console.error("Dream or roadmap creation error:", err);
+
+      setError(
+        err.message ||
+          "Unable to create your roadmap. Please try again."
+      );
+    } finally {
       setLoading(false);
     }
   };
 
   return (
     <div className="intake-page">
-
       <header className="intake-header">
         <h2>
           ASPIRA<span style={{ color: "#20243a" }}>.</span>
@@ -118,13 +137,13 @@ function IntakePage() {
         <button
           type="button"
           onClick={() => navigate("/dreams")}
+          disabled={loading}
         >
           ← Back to Dashboard
         </button>
       </header>
 
       <main className="intake-container">
-
         <div className="intake-heading">
           <span>YOUR FUTURE STARTS HERE</span>
 
@@ -168,7 +187,6 @@ function IntakePage() {
         </div>
 
         <form className="intake-form" onSubmit={handleSubmit}>
-
           <section className="form-section">
             <h3>01 — Define your aspiration</h3>
 
@@ -180,6 +198,7 @@ function IntakePage() {
               id="title"
               type="text"
               name="title"
+              maxLength={120}
               placeholder="e.g. Become a Software Developer"
               value={form.title}
               onChange={handleChange}
@@ -262,13 +281,30 @@ function IntakePage() {
               rows="4"
               required
             />
+
+            <label htmlFor="learningStyle">
+              How do you learn best?
+            </label>
+
+            <select
+              id="learningStyle"
+              name="learningStyle"
+              value={form.learningStyle}
+              onChange={handleChange}
+              required
+            >
+              <option value="mixed">A mix of different methods</option>
+              <option value="videos">Video tutorials</option>
+              <option value="reading">Reading and documentation</option>
+              <option value="projects">Hands-on projects</option>
+            </select>
           </section>
 
           <section className="form-section">
             <h3>03 — Plan your commitment</h3>
 
             <label htmlFor="timeline">
-              What is your target timeline?
+              In how many months do you want to be ready?
             </label>
 
             <select
@@ -279,11 +315,11 @@ function IntakePage() {
               required
             >
               <option value="">Select your target timeline</option>
-              <option value="3 months">Within 3 months</option>
-              <option value="6 months">Within 6 months</option>
-              <option value="1 year">Within 1 year</option>
-              <option value="2 years">Within 2 years</option>
-              <option value="Flexible">I'm flexible</option>
+              <option value="3">Within 3 months</option>
+              <option value="6">Within 6 months</option>
+              <option value="12">Within 1 year</option>
+              <option value="24">Within 2 years</option>
+              <option value="36">Within 3 years</option>
             </select>
 
             <label htmlFor="hours">
@@ -298,11 +334,11 @@ function IntakePage() {
               required
             >
               <option value="">Select daily commitment</option>
-              <option value="1 hour">1 hour per day</option>
-              <option value="2 hours">2 hours per day</option>
-              <option value="3 hours">3 hours per day</option>
-              <option value="4 hours">4 hours per day</option>
-              <option value="5+ hours">5+ hours per day</option>
+              <option value="1">1 hour per day</option>
+              <option value="2">2 hours per day</option>
+              <option value="3">3 hours per day</option>
+              <option value="4">4 hours per day</option>
+              <option value="5">5 hours per day</option>
             </select>
           </section>
 
@@ -334,7 +370,7 @@ function IntakePage() {
               className="submit-btn"
               disabled={loading}
             >
-              {loading ? "Saving..." : "Save My Dream →"}
+              {loading ? "Generating Roadmap..." : "Create My Roadmap →"}
             </button>
           </div>
 
@@ -348,7 +384,6 @@ function IntakePage() {
           >
             Your goals are the beginning of your journey with ASPIRA.
           </p>
-
         </form>
       </main>
     </div>
@@ -356,4 +391,3 @@ function IntakePage() {
 }
 
 export default IntakePage;
-

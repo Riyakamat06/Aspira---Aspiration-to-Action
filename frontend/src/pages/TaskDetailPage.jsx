@@ -1,6 +1,87 @@
 
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import dreamApi from "../api/dreamApi";
+import roadmapApi from "../api/roadmapApi";
+import apiClient from "../api/apiClient";
+
+function unwrapResponse(response) {
+  return response?.data ?? response;
+}
+
+function getDreamList(response) {
+  const data = unwrapResponse(response);
+
+  if (Array.isArray(data)) return data;
+  if (Array.isArray(data?.dreams)) return data.dreams;
+  if (Array.isArray(data?.items)) return data.items;
+
+  return [];
+}
+
+function getRoadmapList(response) {
+  const data = unwrapResponse(response);
+
+  if (Array.isArray(data)) return data;
+  if (Array.isArray(data?.roadmaps)) return data.roadmaps;
+  if (Array.isArray(data?.items)) return data.items;
+  if (data?.roadmap) return [data.roadmap];
+
+  return data && typeof data === "object" ? [data] : [];
+}
+
+function getPhases(roadmap) {
+  const source =
+    roadmap?.phases ||
+    roadmap?.milestones ||
+    roadmap?.roadmap_tasks ||
+    roadmap?.tasks ||
+    [];
+
+  if (!Array.isArray(source)) return [];
+
+  return source.map((phase, index) => ({
+    ...phase,
+    phase: phase.phase || phase.name || `Phase ${index + 1}`,
+    title: phase.title || phase.name || `Learning Phase ${index + 1}`,
+    duration: phase.duration || phase.timeline || "Flexible",
+    tasks: Array.isArray(phase.tasks)
+      ? phase.tasks
+      : Array.isArray(phase.activities)
+      ? phase.activities
+      : [],
+  }));
+}
+
+function findTaskInRoadmap(roadmaps, taskId) {
+  for (const roadmap of roadmaps) {
+    const phases = getPhases(roadmap);
+
+    for (const phase of phases) {
+      const selectedTask = phase.tasks.find(
+        (item) =>
+          item &&
+          typeof item === "object" &&
+          String(item.id) === String(taskId)
+      );
+
+      if (selectedTask) {
+        return {
+          roadmap,
+          phase,
+          task: {
+            ...selectedTask,
+            completed:
+              selectedTask.completed === true ||
+              selectedTask.status === "completed",
+          },
+        };
+      }
+    }
+  }
+
+  return null;
+}
 
 function TaskDetailPage() {
   const navigate = useNavigate();
@@ -9,138 +90,146 @@ function TaskDetailPage() {
   const [dream, setDream] = useState(null);
   const [task, setTask] = useState(null);
   const [phase, setPhase] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [updating, setUpdating] = useState(false);
   const [error, setError] = useState("");
 
-  // Load the selected task from saved roadmaps
+  // Load task details from backend dreams and roadmaps.
   useEffect(() => {
-    try {
-      const savedDreams = JSON.parse(
-        localStorage.getItem("aspiraDreams") || "[]"
-      );
+    let cancelled = false;
 
-      if (!Array.isArray(savedDreams)) {
-        throw new Error("Invalid dream data");
-      }
+    async function loadTask() {
+      try {
+        setLoading(true);
+        setError("");
 
-      let found = false;
+        const dreamsResponse = await dreamApi.getAllDreams();
+        const dreams = getDreamList(dreamsResponse);
 
-      for (const savedDream of savedDreams) {
-        const phases = Array.isArray(savedDream.roadmapTasks)
-          ? savedDream.roadmapTasks
-          : [];
+        if (!dreams.length) {
+          throw new Error("No dreams were found in your account.");
+        }
 
-        for (const savedPhase of phases) {
-          const phaseTasks = Array.isArray(savedPhase.tasks)
-            ? savedPhase.tasks
-            : [];
+        const roadmapResults = await Promise.all(
+          dreams.map(async (dreamItem) => {
+            const dreamId = dreamItem.id || dreamItem._id;
 
-          const selectedTask = phaseTasks.find((item) => {
-            const taskTitle =
-              typeof item === "string" ? item : item.title;
+            if (!dreamId) return null;
 
-            return (
-              String(item?.id || "") === String(id) ||
-              String(taskTitle || "") === decodeURIComponent(id)
-            );
-          });
+            const response = await roadmapApi.getRoadmaps(dreamId);
 
-          if (selectedTask !== undefined) {
-            const normalizedTask =
-              typeof selectedTask === "string"
-                ? {
-                    title: selectedTask,
-                    completed: false,
-                  }
-                : selectedTask;
+            return {
+              dream: dreamItem,
+              roadmaps: getRoadmapList(response),
+            };
+          })
+        );
 
-            setDream(savedDream);
-            setTask(normalizedTask);
-            setPhase(savedPhase);
-            found = true;
+        let foundTask = null;
+
+        for (const result of roadmapResults) {
+          if (!result) continue;
+
+          const found = findTaskInRoadmap(
+            result.roadmaps,
+            decodeURIComponent(id)
+          );
+
+          if (found) {
+            foundTask = {
+              ...found,
+              dream: result.dream,
+            };
             break;
           }
         }
 
-        if (found) break;
-      }
+        if (!foundTask) {
+          throw new Error(
+            "Task not found. It may have been removed from your roadmap."
+          );
+        }
 
-      if (!found) {
-        setError("Task not found. It may have been removed from your roadmap.");
+        if (cancelled) return;
+
+        setDream(foundTask.dream);
+        setTask(foundTask.task);
+        setPhase(foundTask.phase);
+      } catch (err) {
+        if (!cancelled) {
+          setError(err.message || "Unable to load task details.");
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
-    } catch (err) {
-      console.error("Task loading error:", err);
-      setError("Unable to load task details.");
     }
+
+    if (id) {
+      loadTask();
+    } else {
+      setError("Task ID is missing.");
+      setLoading(false);
+    }
+
+    return () => {
+      cancelled = true;
+    };
   }, [id]);
 
-  // Update task completion and save it
-  const toggleCompletion = () => {
+  // Save task completion status through the backend.
+  const toggleCompletion = async () => {
+    if (!task?.id) {
+      setError("This task does not have a valid backend task ID.");
+      return;
+    }
+
+    const nextCompleted = !task.completed;
+    const nextStatus = nextCompleted ? "completed" : "pending";
+
     try {
-      const savedDreams = JSON.parse(
-        localStorage.getItem("aspiraDreams") || "[]"
-      );
+      setUpdating(true);
+      setError("");
 
-      const updatedDream = {
-        ...dream,
-        roadmapTasks: dream.roadmapTasks.map((savedPhase) => {
-          if (savedPhase.phase !== phase.phase) {
-            return savedPhase;
-          }
+      await apiClient.patch(`/tasks/${task.id}/status`, {
+        status: nextStatus,
+      });
 
-          return {
-            ...savedPhase,
-            tasks: savedPhase.tasks.map((savedTask) => {
-              const title =
-                typeof savedTask === "string"
-                  ? savedTask
-                  : savedTask.title;
-
-              if (
-                String(savedTask?.id || "") === String(id) ||
-                String(title || "") === decodeURIComponent(id)
-              ) {
-                return {
-                  ...(typeof savedTask === "string"
-                    ? { title: savedTask }
-                    : savedTask),
-                  completed: !task.completed,
-                };
-              }
-
-              return savedTask;
-            }),
-          };
-        }),
-      };
-
-      const updatedDreams = savedDreams.map((item) =>
-        String(item.id) === String(dream.id)
-          ? updatedDream
-          : item
-      );
-
-      localStorage.setItem(
-        "aspiraDreams",
-        JSON.stringify(updatedDreams)
-      );
-
-      setDream(updatedDream);
-      setTask((prev) => ({
-        ...prev,
-        completed: !prev.completed,
+      setTask((previous) => ({
+        ...previous,
+        completed: nextCompleted,
+        status: nextStatus,
       }));
     } catch (err) {
-      console.error("Task update error:", err);
-      setError("Unable to update task status. Please try again.");
+      setError(
+        err.message || "Unable to update task status. Please try again."
+      );
+    } finally {
+      setUpdating(false);
     }
   };
 
-  if (error) {
+  if (loading) {
+    return (
+      <main style={styles.page}>
+        <div style={styles.card}>
+          <h2>Loading task details...</h2>
+          <p style={styles.subtitle}>
+            Please wait while we fetch your learning activity.
+          </p>
+        </div>
+      </main>
+    );
+  }
+
+  if (error && !task) {
     return (
       <main style={styles.page}>
         <div style={styles.card}>
           <h2>Task unavailable</h2>
           <p style={styles.subtitle}>{error}</p>
+
           <button
             style={styles.button}
             onClick={() => navigate("/dreams")}
@@ -152,12 +241,17 @@ function TaskDetailPage() {
     );
   }
 
-  if (!task || !dream) return null;
+  if (!task || !dream || !phase) return null;
+
+  const resources = Array.isArray(task.resources)
+    ? task.resources
+    : Array.isArray(task.learning_resources)
+    ? task.learning_resources
+    : [];
 
   return (
     <main style={styles.page}>
       <div style={styles.container}>
-
         <button
           style={styles.backButton}
           onClick={() => navigate(-1)}
@@ -165,27 +259,30 @@ function TaskDetailPage() {
           ← Back
         </button>
 
-        <section style={styles.card}>
+        {error && (
+          <p role="alert" style={styles.errorMessage}>
+            {error}
+          </p>
+        )}
 
+        <section style={styles.card}>
           <span style={styles.label}>
             ASPIRA • TASK DETAILS
           </span>
 
           <h1 style={styles.heading}>
-            {task.title}
+            {task.title || task.name || "Learning Task"}
           </h1>
 
           <p style={styles.subtitle}>
             Review your learning activity and track your progress.
           </p>
 
-          {/* Dream Information */}
           <div style={styles.infoBox}>
             <h3>My Dream</h3>
-            <p>{dream.title}</p>
+            <p>{dream.title || dream.name || "Your Dream"}</p>
           </div>
 
-          {/* Phase Information */}
           <div style={styles.infoBox}>
             <h3>Learning Phase</h3>
             <p>{phase.title}</p>
@@ -194,16 +291,15 @@ function TaskDetailPage() {
             </span>
           </div>
 
-          {/* Task Description */}
           <div style={styles.infoBox}>
             <h3>Task Description</h3>
             <p>
-              Work on this learning activity, practice the required
-              concepts and apply what you learn.
+              {task.description ||
+                task.details ||
+                "Work on this learning activity, practice the required concepts and apply what you learn."}
             </p>
           </div>
 
-          {/* Task Status */}
           <div style={styles.infoBox}>
             <h3>Task Status</h3>
 
@@ -220,28 +316,64 @@ function TaskDetailPage() {
             </span>
           </div>
 
-          {/* Learning Resources */}
           <div style={styles.infoBox}>
             <h3>Learning Resources</h3>
-            <p style={styles.smallText}>
-              No learning resources have been added to this task yet.
-            </p>
+
+            {resources.length > 0 ? (
+              <ul style={styles.resourceList}>
+                {resources.map((resource, index) => {
+                  const title =
+                    typeof resource === "string"
+                      ? resource
+                      : resource.title || resource.name || "Learning resource";
+
+                  const url =
+                    typeof resource === "object"
+                      ? resource.url || resource.link
+                      : null;
+
+                  return (
+                    <li key={resource.id || index}>
+                      {url ? (
+                        <a
+                          href={url}
+                          target="_blank"
+                          rel="noreferrer"
+                          style={styles.resourceLink}
+                        >
+                          {title}
+                        </a>
+                      ) : (
+                        title
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p style={styles.smallText}>
+                No learning resources have been added to this task yet.
+              </p>
+            )}
           </div>
 
-          {/* Completion Button */}
           <button
             style={{
               ...styles.button,
               background: task.completed ? "#e8e6f8" : "#6558d3",
               color: task.completed ? "#6558d3" : "#fff",
+              opacity: updating ? 0.7 : 1,
+              cursor: updating ? "not-allowed" : "pointer",
             }}
             onClick={toggleCompletion}
+            disabled={updating || !task.id}
           >
-            {task.completed
+            {updating
+              ? "Saving..."
+              : task.completed
               ? "Mark as Incomplete"
               : "Mark as Completed ✓"}
           </button>
-
         </section>
 
         <p style={styles.footer}>
@@ -296,9 +428,6 @@ const styles = {
     marginTop: "18px",
     border: "1px solid #f0ecfa",
   },
-  infoTitle: {
-    color: "#30284f",
-  },
   button: {
     marginTop: "25px",
     padding: "13px 22px",
@@ -323,6 +452,21 @@ const styles = {
   smallText: {
     color: "#85869a",
     fontSize: "12px",
+  },
+  errorMessage: {
+    color: "#b42318",
+    background: "#fff0ef",
+    padding: "12px",
+    borderRadius: "8px",
+  },
+  resourceList: {
+    paddingLeft: "20px",
+    color: "#6558d3",
+    lineHeight: 1.9,
+  },
+  resourceLink: {
+    color: "#6558d3",
+    textDecoration: "underline",
   },
   footer: {
     textAlign: "center",

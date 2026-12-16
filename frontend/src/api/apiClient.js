@@ -1,10 +1,15 @@
 
-const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000/api/v1";
+const API_BASE_URL = (
+  import.meta.env.VITE_API_BASE_URL ||
+  "http://127.0.0.1:8000/api/v1"
+).replace(/\/+$/, "");
 
 async function request(endpoint, options = {}) {
   const token = localStorage.getItem("aspira_token");
-  const isFormData = options.body instanceof FormData;
+
+  const isFormData =
+    typeof FormData !== "undefined" &&
+    options.body instanceof FormData;
 
   const headers = {
     ...(isFormData ? {} : { "Content-Type": "application/json" }),
@@ -12,10 +17,21 @@ async function request(endpoint, options = {}) {
     ...options.headers,
   };
 
-  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
-    ...options,
-    headers,
-  });
+  let response;
+
+  try {
+    response = await fetch(
+      `${API_BASE_URL}${endpoint.startsWith("/") ? endpoint : `/${endpoint}`}`,
+      {
+        ...options,
+        headers,
+      }
+    );
+  } catch {
+    throw new Error(
+      "Unable to connect to the server. Please check the backend URL and server status."
+    );
+  }
 
   if (response.status === 204) {
     return null;
@@ -45,19 +61,28 @@ const apiClient = {
   post: (endpoint, body) =>
     request(endpoint, {
       method: "POST",
-      body: body instanceof FormData ? body : JSON.stringify(body),
+      body:
+        body instanceof FormData
+          ? body
+          : JSON.stringify(body),
     }),
 
   put: (endpoint, body) =>
     request(endpoint, {
       method: "PUT",
-      body: body instanceof FormData ? body : JSON.stringify(body),
+      body:
+        body instanceof FormData
+          ? body
+          : JSON.stringify(body),
     }),
 
   patch: (endpoint, body) =>
     request(endpoint, {
       method: "PATCH",
-      body: body instanceof FormData ? body : JSON.stringify(body),
+      body:
+        body instanceof FormData
+          ? body
+          : JSON.stringify(body),
     }),
 
   delete: (endpoint) =>

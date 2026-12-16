@@ -1,110 +1,149 @@
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import dreamApi from "../api/dreamApi";
+import roadmapApi from "../api/roadmapApi";
+
+function unwrapResponse(response) {
+  return response?.data ?? response;
+}
+
+function getDreams(response) {
+  const data = unwrapResponse(response);
+
+  if (Array.isArray(data)) return data;
+  if (Array.isArray(data?.dreams)) return data.dreams;
+  if (Array.isArray(data?.items)) return data.items;
+
+  return [];
+}
 
 function RoadmapValidationPage() {
-  const [roadmap, setRoadmap] = useState("");
-  const [careerGoal, setCareerGoal] = useState("");
-  const [result, setResult] = useState(null);
-  const [loading, setLoading] = useState(false);
+  const [dreams, setDreams] = useState([]);
+  const [selectedDreamId, setSelectedDreamId] = useState("");
+  const [readiness, setReadiness] = useState(null);
 
-  const handleValidate = () => {
-    if (!careerGoal.trim()) {
-      setResult({
-        error: "Please enter your career goal first.",
-      });
-      return;
-    }
+  const [loadingDreams, setLoadingDreams] = useState(true);
+  const [loadingReadiness, setLoadingReadiness] = useState(false);
+  const [error, setError] = useState("");
 
-    if (roadmap.trim().length < 30) {
-      setResult({
-        error: "Please enter a more detailed roadmap (at least 30 characters).",
-      });
-      return;
-    }
+  // Load the user's dreams from the backend.
+  useEffect(() => {
+    let cancelled = false;
 
-    setLoading(true);
-    setResult(null);
-
-    // Demo validation logic until the backend API is connected
-    setTimeout(() => {
-      const text = roadmap.toLowerCase();
-
-      const checks = [
-        {
-          title: "Learning & Fundamentals",
-          keywords: ["learn", "fundamental", "basics", "course", "study"],
-        },
-        {
-          title: "Technical Skills",
-          keywords: ["skill", "programming", "technology", "coding", "tools"],
-        },
-        {
-          title: "Practical Projects",
-          keywords: ["project", "build", "develop", "portfolio", "application"],
-        },
-        {
-          title: "Practice & Experience",
-          keywords: ["practice", "internship", "experience", "exercise"],
-        },
-        {
-          title: "Career Preparation",
-          keywords: ["resume", "interview", "job", "placement", "certification"],
-        },
-        {
-          title: "Timeline & Milestones",
-          keywords: ["week", "month", "deadline", "milestone", "timeline"],
-        },
-      ];
-
-      const matched = checks.filter((item) =>
-        item.keywords.some((keyword) => text.includes(keyword))
-      );
-
-      const missing = checks.filter(
-        (item) => !matched.includes(item)
-      );
-
-      const score = Math.round(
-        (matched.length / checks.length) * 100
-      );
-
-      const validation = {
-        score,
-        matched,
-        missing,
-        goal: careerGoal.trim(),
-        date: new Date().toLocaleDateString(),
-      };
-
-      setResult(validation);
-
+    async function loadDreams() {
       try {
-        localStorage.setItem(
-          "aspiraLastValidation",
-          JSON.stringify({
-            ...validation,
-            roadmap,
-          })
-        );
-      } catch (error) {
-        console.error("Unable to save validation:", error);
+        setLoadingDreams(true);
+        setError("");
+
+        const response = await dreamApi.getAllDreams();
+        const dreamList = getDreams(response);
+
+        if (cancelled) return;
+
+        setDreams(dreamList);
+
+        if (dreamList.length > 0) {
+          const firstId = dreamList[0].id || dreamList[0]._id;
+          setSelectedDreamId(String(firstId || ""));
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(err.message || "Unable to load your dreams.");
+        }
+      } finally {
+        if (!cancelled) {
+          setLoadingDreams(false);
+        }
+      }
+    }
+
+    loadDreams();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Fetch backend readiness information for the selected dream.
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadReadiness() {
+      if (!selectedDreamId) {
+        setReadiness(null);
+        return;
       }
 
-      setLoading(false);
-    }, 800);
-  };
+      try {
+        setLoadingReadiness(true);
+        setError("");
+        setReadiness(null);
 
-  const resetForm = () => {
-    setRoadmap("");
-    setCareerGoal("");
-    setResult(null);
-  };
+        const response = await roadmapApi.getReadiness(
+          selectedDreamId
+        );
+
+        if (!cancelled) {
+          setReadiness(unwrapResponse(response));
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(
+            err.message || "Unable to fetch roadmap readiness."
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setLoadingReadiness(false);
+        }
+      }
+    }
+
+    loadReadiness();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedDreamId]);
+
+  const selectedDream = dreams.find(
+    (dream) =>
+      String(dream.id || dream._id) === String(selectedDreamId)
+  );
+
+  const readinessObject =
+    readiness && typeof readiness === "object"
+      ? readiness
+      : null;
+
+  const score =
+    readinessObject?.score ??
+    readinessObject?.readiness_score ??
+    readinessObject?.completion_percentage ??
+    readinessObject?.percentage;
+
+  const strengths =
+    readinessObject?.strengths ||
+    readinessObject?.completed_items ||
+    readinessObject?.completed ||
+    [];
+
+  const improvements =
+    readinessObject?.missing_items ||
+    readinessObject?.recommendations ||
+    readinessObject?.suggestions ||
+    readinessObject?.improvements ||
+    [];
+
+  const scoreNumber = Number(score);
+  const validScore =
+    score !== undefined &&
+    score !== null &&
+    Number.isFinite(scoreNumber);
 
   return (
     <main style={styles.page}>
       <div style={styles.container}>
-
-        {/* Header */}
         <header style={styles.header}>
           <span style={styles.label}>
             ASPIRA • ROADMAP REVIEW
@@ -113,196 +152,190 @@ function RoadmapValidationPage() {
           <h1>Roadmap Validation ✨</h1>
 
           <p style={styles.subtitle}>
-            Check your career roadmap, discover missing steps
-            and make your journey towards success more structured.
+            Review the readiness of your career roadmap and
+            identify areas that need more attention.
           </p>
         </header>
 
-        {/* Input Card */}
         <section style={styles.card}>
           <div style={styles.sectionTitle}>
             <span>📝</span>
-            <h2>Submit Your Career Roadmap</h2>
+            <h2>Select Your Career Dream</h2>
           </div>
 
-          <label style={styles.heading}>
-            Your Career Goal
-          </label>
+          {loadingDreams ? (
+            <p style={styles.infoText}>
+              Loading your dreams...
+            </p>
+          ) : dreams.length === 0 ? (
+            <div style={styles.emptyState}>
+              <h3>No dreams found</h3>
+              <p>
+                Create a career dream and generate a roadmap
+                before checking its readiness.
+              </p>
+            </div>
+          ) : (
+            <>
+              <label style={styles.heading} htmlFor="dreamSelect">
+                Your Career Goal
+              </label>
 
-          <input
-            type="text"
-            value={careerGoal}
-            onChange={(e) => setCareerGoal(e.target.value)}
-            placeholder="Example: Become a Full Stack Developer"
-            style={styles.input}
-          />
+              <select
+                id="dreamSelect"
+                value={selectedDreamId}
+                onChange={(event) =>
+                  setSelectedDreamId(event.target.value)
+                }
+                style={styles.input}
+              >
+                {dreams.map((dream) => {
+                  const dreamId = dream.id || dream._id;
 
-          <label style={styles.heading}>
-            Your Roadmap
-          </label>
+                  return (
+                    <option
+                      key={dreamId}
+                      value={String(dreamId)}
+                    >
+                      {dream.title || dream.name || "Untitled Dream"}
+                    </option>
+                  );
+                })}
+              </select>
 
-          <textarea
-            value={roadmap}
-            onChange={(e) => setRoadmap(e.target.value)}
-            placeholder={`Paste your career roadmap here...
-
-Example:
-1. Learn programming fundamentals.
-2. Develop technical skills in HTML, CSS and JavaScript.
-3. Build practical web development projects.
-4. Practice coding and gain internship experience.
-5. Prepare my resume and attend interviews.
-6. Complete milestones within 6 months.`}
-            style={styles.textarea}
-            rows={10}
-          />
-
-          <div style={styles.wordCount}>
-            {roadmap.trim()
-              ? roadmap.trim().split(/\s+/).length
-              : 0} words
-          </div>
-
-          <div style={styles.buttonRow}>
-            <button
-              onClick={handleValidate}
-              disabled={loading}
-              style={{
-                ...styles.button,
-                opacity: loading ? 0.7 : 1,
-              }}
-            >
-              {loading ? "Reviewing Roadmap..." : "✨ Validate Roadmap"}
-            </button>
-
-            <button
-              onClick={resetForm}
-              style={styles.resetButton}
-            >
-              Reset
-            </button>
-          </div>
+              {selectedDream && (
+                <div style={styles.dreamInfo}>
+                  <h3>
+                    {selectedDream.title || selectedDream.name}
+                  </h3>
+                  <p>
+                    {selectedDream.description ||
+                      "Your selected career goal."}
+                  </p>
+                </div>
+              )}
+            </>
+          )}
         </section>
 
-        {/* Validation Results */}
-        {result && (
+        {error && (
+          <div role="alert" style={styles.error}>
+            ⚠️ {error}
+          </div>
+        )}
+
+        {loadingReadiness && (
           <section style={styles.resultCard}>
-            {result.error ? (
-              <div style={styles.error}>
-                ⚠️ {result.error}
+            <h2>Checking roadmap readiness...</h2>
+            <p style={styles.subtitle}>
+              Please wait while ASPIRA retrieves your results.
+            </p>
+          </section>
+        )}
+
+        {!loadingReadiness && readinessObject && (
+          <section style={styles.resultCard}>
+            <div style={styles.resultHeader}>
+              <div>
+                <span style={styles.label}>
+                  BACKEND READINESS REPORT
+                </span>
+
+                <h2>Your Roadmap Analysis</h2>
+
+                <p style={styles.goalText}>
+                  Career goal:{" "}
+                  {selectedDream?.title ||
+                    selectedDream?.name ||
+                    "Selected dream"}
+                </p>
               </div>
-            ) : (
-              <>
-                <div style={styles.resultHeader}>
-                  <div>
-                    <span style={styles.label}>
-                      VALIDATION REPORT
-                    </span>
 
-                    <h2>Your Roadmap Analysis</h2>
-
-                    <p style={styles.goalText}>
-                      Career goal: {result.goal}
-                    </p>
-                  </div>
-
-                  <div style={styles.scoreCircle}>
-                    <strong>{result.score}%</strong>
-                    <span>Completeness</span>
-                  </div>
+              {validScore && (
+                <div style={styles.scoreCircle}>
+                  <strong>{scoreNumber}%</strong>
+                  <span>Readiness</span>
                 </div>
+              )}
+            </div>
 
-                {/* Progress Bar */}
+            {validScore && (
+              <>
                 <div style={styles.progressTrack}>
                   <div
                     style={{
                       ...styles.progressFill,
-                      width: `${result.score}%`,
+                      width: `${Math.min(
+                        100,
+                        Math.max(0, scoreNumber)
+                      )}%`,
                     }}
                   />
                 </div>
 
                 <p style={styles.scoreMessage}>
-                  {result.score >= 80
-                    ? "Excellent! Your roadmap covers most important areas."
-                    : result.score >= 50
-                    ? "Good start! A few important areas need attention."
-                    : "Your roadmap needs more details and career-planning steps."}
+                  {scoreNumber >= 80
+                    ? "Your roadmap shows strong readiness."
+                    : scoreNumber >= 50
+                    ? "Your roadmap is progressing. Review the suggested improvements."
+                    : "Your roadmap may need more preparation."}
                 </p>
+              </>
+            )}
 
-                {/* Strengths */}
-                <div style={styles.feedbackSection}>
-                  <h3>✅ Strengths Identified</h3>
+            {Array.isArray(strengths) && strengths.length > 0 && (
+              <div style={styles.feedbackSection}>
+                <h3>✅ Strengths Identified</h3>
 
-                  {result.matched.length > 0 ? (
-                    result.matched.map((item, index) => (
-                      <div key={index} style={styles.feedbackItem}>
-                        <span>✓</span>
-                        {item.title}
-                      </div>
-                    ))
-                  ) : (
-                    <p style={styles.emptyText}>
-                      No major roadmap elements were identified yet.
-                    </p>
-                  )}
-                </div>
+                {strengths.map((item, index) => (
+                  <div key={index} style={styles.feedbackItem}>
+                    ✓ {typeof item === "string"
+                      ? item
+                      : item.title || item.name || item.description || JSON.stringify(item)}
+                  </div>
+                ))}
+              </div>
+            )}
 
-                {/* Missing Areas */}
+            {Array.isArray(improvements) &&
+              improvements.length > 0 && (
                 <div style={styles.feedbackSection}>
                   <h3>⚠️ Areas to Improve</h3>
 
-                  {result.missing.length > 0 ? (
-                    result.missing.map((item, index) => (
-                      <div
-                        key={index}
-                        style={styles.missingItem}
-                      >
-                        <span>＋</span>
-                        Add {item.title.toLowerCase()}
-                      </div>
-                    ))
-                  ) : (
-                    <p style={styles.successText}>
-                      Great! All six roadmap areas are covered.
-                    </p>
-                  )}
+                  {improvements.map((item, index) => (
+                    <div key={index} style={styles.missingItem}>
+                      + {typeof item === "string"
+                        ? item
+                        : item.title || item.name || item.description || JSON.stringify(item)}
+                    </div>
+                  ))}
                 </div>
+              )}
 
-                {/* Suggestions */}
-                <div style={styles.suggestionBox}>
-                  <h3>💡 ASPIRA Suggestions</h3>
-
-                  <ul>
-                    <li>Break large goals into smaller achievable tasks.</li>
-                    <li>Set realistic deadlines for every milestone.</li>
-                    <li>Include practical projects to demonstrate your skills.</li>
-                    <li>Review and update your roadmap regularly.</li>
-                  </ul>
-                </div>
-
-                <p style={styles.disclaimer}>
-                  This is a preliminary keyword-based demo review,
-                  not an AI assessment. Actual career-specific validation
-                  will be connected through the backend API.
-                </p>
-
-                <button
-                  onClick={resetForm}
-                  style={styles.button}
-                >
-                  Validate Another Roadmap →
-                </button>
-              </>
-            )}
+            <div style={styles.suggestionBox}>
+              <h3>💡 Backend Readiness Details</h3>
+              <pre style={styles.jsonOutput}>
+                {JSON.stringify(readinessObject, null, 2)}
+              </pre>
+            </div>
           </section>
         )}
 
-        {/* Tip */}
+        {!loadingDreams &&
+          !loadingReadiness &&
+          selectedDreamId &&
+          !readiness &&
+          !error && (
+            <section style={styles.resultCard}>
+              <p style={styles.infoText}>
+                No readiness information was returned for this dream.
+              </p>
+            </section>
+          )}
+
         <div style={styles.tip}>
-          💡 <strong>Tip:</strong> A strong career roadmap should
-          include learning, skills, projects, practice, career
-          preparation and realistic milestones.
+          💡 <strong>Tip:</strong> Keep your roadmap updated with
+          learning goals, practical projects, experience and milestones.
         </div>
       </div>
     </main>
@@ -365,47 +398,13 @@ const styles = {
     outlineColor: "#9872e5",
     background: "#fcfbff",
   },
-  textarea: {
-    width: "100%",
-    boxSizing: "border-box",
-    padding: "15px",
-    border: "1px solid #e2d9f3",
-    borderRadius: "12px",
-    background: "#fcfbff",
-    fontSize: "14px",
-    lineHeight: "1.7",
-    resize: "vertical",
-    outlineColor: "#9872e5",
-  },
-  wordCount: {
-    textAlign: "right",
-    color: "#9589a6",
-    fontSize: "12px",
-    marginTop: "7px",
-  },
-  buttonRow: {
-    display: "flex",
-    gap: "12px",
-    flexWrap: "wrap",
+  dreamInfo: {
     marginTop: "20px",
-  },
-  button: {
-    padding: "13px 23px",
-    border: "none",
-    borderRadius: "10px",
-    background: "linear-gradient(135deg, #8055d9, #a47be9)",
-    color: "#fff",
-    fontWeight: "bold",
-    cursor: "pointer",
-  },
-  resetButton: {
-    padding: "13px 23px",
-    border: "1px solid #ddd3f1",
-    borderRadius: "10px",
-    background: "#fff",
-    color: "#7252b1",
-    fontWeight: "bold",
-    cursor: "pointer",
+    padding: "18px",
+    background: "#f4efff",
+    borderRadius: "12px",
+    color: "#56358e",
+    lineHeight: "1.7",
   },
   resultCard: {
     marginTop: "25px",
@@ -448,7 +447,6 @@ const styles = {
     height: "100%",
     background: "linear-gradient(90deg, #9c78e7, #6447bd)",
     borderRadius: "20px",
-    transition: "width 0.5s ease",
   },
   scoreMessage: {
     color: "#7252b1",
@@ -464,8 +462,6 @@ const styles = {
     color: "#27794e",
     borderRadius: "9px",
     marginTop: "9px",
-    display: "flex",
-    gap: "10px",
     fontSize: "14px",
   },
   missingItem: {
@@ -474,16 +470,6 @@ const styles = {
     color: "#a66a19",
     borderRadius: "9px",
     marginTop: "9px",
-    display: "flex",
-    gap: "10px",
-    fontSize: "14px",
-  },
-  emptyText: {
-    color: "#81758f",
-    fontSize: "14px",
-  },
-  successText: {
-    color: "#27794e",
     fontSize: "14px",
   },
   suggestionBox: {
@@ -492,20 +478,30 @@ const styles = {
     borderRadius: "13px",
     background: "#f4efff",
     color: "#56358e",
-    lineHeight: "1.9",
     fontSize: "14px",
   },
-  disclaimer: {
-    color: "#9589a6",
+  jsonOutput: {
+    whiteSpace: "pre-wrap",
+    overflowWrap: "anywhere",
     fontSize: "12px",
     lineHeight: "1.6",
-    marginTop: "22px",
   },
   error: {
+    marginTop: "20px",
     padding: "15px",
     background: "#fff0f0",
     color: "#c53030",
     borderRadius: "10px",
+  },
+  emptyState: {
+    padding: "20px",
+    background: "#faf8ff",
+    borderRadius: "12px",
+    color: "#75668a",
+  },
+  infoText: {
+    color: "#81758f",
+    lineHeight: "1.7",
   },
   tip: {
     marginTop: "22px",
@@ -519,4 +515,3 @@ const styles = {
 };
 
 export default RoadmapValidationPage;
-

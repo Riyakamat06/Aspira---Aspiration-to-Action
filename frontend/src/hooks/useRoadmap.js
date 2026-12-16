@@ -1,7 +1,17 @@
 
 import { useCallback, useEffect, useState } from "react";
+import useAuth from "./useAuth";
 
 function useRoadmap(dreamId) {
+  const { user } = useAuth();
+
+  const userId =
+    user?.id || user?._id || user?.email?.trim().toLowerCase();
+
+  const storageKey = userId
+    ? `aspiraDreams_${userId}`
+    : null;
+
   const [roadmap, setRoadmap] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -10,8 +20,14 @@ function useRoadmap(dreamId) {
     try {
       setLoading(true);
 
+      if (!storageKey) {
+        setRoadmap([]);
+        setError("Please log in to view your roadmap.");
+        return;
+      }
+
       const dreams = JSON.parse(
-        localStorage.getItem("aspiraDreams") || "[]"
+        localStorage.getItem(storageKey) || "[]"
       );
 
       const selectedDream = dreams.find(
@@ -26,81 +42,90 @@ function useRoadmap(dreamId) {
 
       setRoadmap(selectedDream.roadmapTasks || []);
       setError("");
-    } catch (err) {
+    } catch {
       setError("Unable to load your roadmap.");
       setRoadmap([]);
     } finally {
       setLoading(false);
     }
-  }, [dreamId]);
+  }, [dreamId, storageKey]);
 
-  const toggleTask = useCallback((phaseIndex, taskIndex) => {
-    try {
-      const dreams = JSON.parse(
-        localStorage.getItem("aspiraDreams") || "[]"
-      );
+  const toggleTask = useCallback(
+    (phaseIndex, taskIndex) => {
+      try {
+        if (!storageKey) {
+          setError("Please log in to update your progress.");
+          return;
+        }
 
-      const dreamIndex = dreams.findIndex(
-        (dream) => String(dream.id) === String(dreamId)
-      );
+        const dreams = JSON.parse(
+          localStorage.getItem(storageKey) || "[]"
+        );
 
-      if (dreamIndex === -1) {
-        setError("Dream not found.");
-        return;
-      }
+        const dreamIndex = dreams.findIndex(
+          (dream) => String(dream.id) === String(dreamId)
+        );
 
-      const updatedRoadmap = (
-        dreams[dreamIndex].roadmapTasks || []
-      ).map((phase, index) => {
-        if (index !== phaseIndex) return phase;
+        if (dreamIndex === -1) {
+          setError("Dream not found.");
+          return;
+        }
 
-        return {
-          ...phase,
-          tasks: phase.tasks.map((task, index) => {
-            if (index !== taskIndex) return task;
+        const updatedRoadmap = (
+          dreams[dreamIndex].roadmapTasks || []
+        ).map((phase, pIndex) => {
+          if (pIndex !== phaseIndex) return phase;
 
-            if (typeof task === "string") {
+          return {
+            ...phase,
+            tasks: (phase.tasks || []).map((task, tIndex) => {
+              if (tIndex !== taskIndex) return task;
+
+              if (typeof task === "string") {
+                return {
+                  title: task,
+                  completed: true,
+                };
+              }
+
               return {
-                title: task,
-                completed: true,
+                ...task,
+                completed: !task.completed,
               };
-            }
+            }),
+          };
+        });
 
-            return {
-              ...task,
-              completed: !task.completed,
-            };
-          }),
-        };
-      });
+        dreams[dreamIndex].roadmapTasks = updatedRoadmap;
 
-      dreams[dreamIndex].roadmapTasks = updatedRoadmap;
+        localStorage.setItem(
+          storageKey,
+          JSON.stringify(dreams)
+        );
 
-      localStorage.setItem(
-        "aspiraDreams",
-        JSON.stringify(dreams)
-      );
+        setRoadmap(updatedRoadmap);
+        setError("");
+      } catch {
+        setError("Unable to update task progress.");
+      }
+    },
+    [dreamId, storageKey]
+  );
 
-      setRoadmap(updatedRoadmap);
-      setError("");
-    } catch (err) {
-      setError("Unable to update task progress.");
-    }
-  }, [dreamId]);
+  const totalTasks = roadmap.reduce(
+    (total, phase) => total + (phase.tasks?.length || 0),
+    0
+  );
 
-  const totalTasks = roadmap.reduce((total, phase) => {
-    return total + (phase.tasks?.length || 0);
-  }, 0);
-
-  const completedTasks = roadmap.reduce((total, phase) => {
-    return (
+  const completedTasks = roadmap.reduce(
+    (total, phase) =>
       total +
       (phase.tasks || []).filter(
         (task) =>
           typeof task === "object" && task.completed
-      ).length
-    );
-  }, 0);
+      ).length,
+    0
+  );
 
   const progress =
     totalTasks > 0

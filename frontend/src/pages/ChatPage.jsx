@@ -15,54 +15,130 @@ const welcomeMessage = {
   role: "assistant",
   text: "Hello! 👋 Welcome to ASPIRA Career Assistant. I'm here to help you explore career paths, learn new skills and plan your future. What would you like to know?",
   sources: [],
+  tools_used: [],
 };
+
+function getHistoryMessages(response) {
+  const data = response?.data ?? response;
+
+  const history = Array.isArray(data)
+    ? data
+    : data?.messages ||
+      data?.history ||
+      data?.chats ||
+      [];
+
+  if (!Array.isArray(history)) return [];
+
+  const result = [];
+
+  history.forEach((item, index) => {
+    if (!item) return;
+
+    if (item.user_message || item.assistant_response) {
+      if (item.user_message) {
+        result.push({
+          id: `${index}-user`,
+          role: "user",
+          text: item.user_message,
+        });
+      }
+
+      if (item.assistant_response) {
+        result.push({
+          id: `${index}-assistant`,
+          role: "assistant",
+          text: item.assistant_response,
+          sources: item.sources || [],
+          tools_used: item.tools_used || [],
+        });
+      }
+
+      return;
+    }
+
+    const role =
+      item.role || item.sender || item.message_role;
+
+    const text =
+      item.text || item.content || item.message;
+
+    if (text && ["user", "assistant"].includes(role)) {
+      result.push({
+        id: item.id || item._id || `${index}-${role}`,
+        role,
+        text,
+        sources: Array.isArray(item.sources)
+          ? item.sources
+          : [],
+        tools_used: Array.isArray(item.tools_used)
+          ? item.tools_used
+          : [],
+      });
+    }
+  });
+
+  return result;
+}
 
 function ChatPage() {
   const navigate = useNavigate();
   const messagesEndRef = useRef(null);
-  const { user, userId } = useAuth();
+  const { userId } = useAuth();
 
-  // Separate storage for each account
-  const storageKey = userId
-    ? `aspiraChatHistory_${userId}`
-    : null;
-
-  const [messages, setMessages] = useState([welcomeMessage]);
+  const [messages, setMessages] = useState([
+    welcomeMessage,
+  ]);
   const [input, setInput] = useState("");
   const [isTyping, setIsTyping] = useState(false);
+  const [isLoadingHistory, setIsLoadingHistory] = useState(true);
   const [error, setError] = useState("");
 
-  // Load the current user's chat history
   useEffect(() => {
-    if (!storageKey) {
-      setMessages([welcomeMessage]);
-      return;
-    }
+    let cancelled = false;
 
-    try {
-      const saved = JSON.parse(
-        localStorage.getItem(storageKey) || "null"
-      );
+    const loadHistory = async () => {
+      if (!userId) {
+        setMessages([welcomeMessage]);
+        setIsLoadingHistory(false);
+        return;
+      }
 
-      setMessages(
-        Array.isArray(saved) && saved.length
-          ? saved
-          : [welcomeMessage]
-      );
-    } catch {
-      setMessages([welcomeMessage]);
-    }
-  }, [storageKey]);
+      try {
+        setIsLoadingHistory(true);
+        setError("");
 
-  // Save chat history only for the current account
-  useEffect(() => {
-    if (!storageKey) return;
+        const response = await chatApi.getChatHistory();
 
-    localStorage.setItem(
-      storageKey,
-      JSON.stringify(messages)
-    );
-  }, [messages, storageKey]);
+        if (cancelled) return;
+
+        const historyMessages = getHistoryMessages(response);
+
+        setMessages(
+          historyMessages.length
+            ? [welcomeMessage, ...historyMessages]
+            : [welcomeMessage]
+        );
+      } catch (err) {
+        if (!cancelled) {
+          setMessages([welcomeMessage]);
+          setError(
+            err.message || "Unable to load previous chat messages."
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setIsLoadingHistory(false);
+        }
+      }
+    };
+
+    loadHistory();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [userId]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({
@@ -73,9 +149,9 @@ function ChatPage() {
   const sendMessage = async (message = input) => {
     const question = message.trim();
 
-    if (!question || isTyping) return;
+    if (!question || isTyping || isLoadingHistory) return;
 
-    if (!userId || !storageKey) {
+    if (!userId) {
       setError("Please log in to use ASPIRA Career Assistant.");
       return;
     }
@@ -85,55 +161,68 @@ function ChatPage() {
 
     setMessages((previous) => [
       ...previous,
-      { role: "user", text: question },
+      {
+        id: `user-${Date.now()}`,
+        role: "user",
+        text: question,
+      },
     ]);
 
     setIsTyping(true);
 
     try {
       const response = await chatApi.sendMessage(question);
+      const data = response?.data ?? response;
 
       const reply =
-        response?.reply ||
-        response?.message ||
-        "I received your message, but no reply was returned.";
+        data?.reply ||
+        data?.response ||
+        data?.message ||
+        data?.answer ||
+        data?.content;
+
+      if (!reply) {
+        throw new Error("No reply was returned by the chat service.");
+      }
 
       setMessages((previous) => [
         ...previous,
         {
+          id: `assistant-${Date.now()}`,
           role: "assistant",
-          text: reply,
-          sources: Array.isArray(response?.sources)
-            ? response.sources
+          text:
+            typeof reply === "string"
+              ? reply
+              : JSON.stringify(reply),
+          sources: Array.isArray(data?.sources)
+            ? data.sources
             : [],
-          tools_used: response?.tools_used || [],
+          tools_used: Array.isArray(data?.tools_used)
+            ? data.tools_used
+            : [],
         },
       ]);
     } catch (err) {
       setError(
         err.message ||
-          "Unable to connect to ASPIRA AI. Please try again when the backend is available."
+          "Unable to connect to ASPIRA AI. Please try again."
       );
     } finally {
       setIsTyping(false);
     }
   };
 
-  // Clear only this user's chat
   const clearChat = () => {
     setMessages([welcomeMessage]);
     setInput("");
     setError("");
-
-    if (storageKey) {
-      localStorage.removeItem(storageKey);
-    }
   };
 
   return (
     <main style={styles.page}>
       <div style={styles.container}>
         <button
+          type="button"
           style={styles.back}
           onClick={() => navigate("/dreams")}
         >
@@ -142,6 +231,7 @@ function ChatPage() {
 
         <header style={styles.header}>
           <div style={styles.avatar}>✧</div>
+
           <div>
             <span style={styles.eyebrow}>
               ASPIRA CAREER ASSISTANT
@@ -166,18 +256,26 @@ function ChatPage() {
             <div style={styles.headerActions}>
               <span style={styles.online}>● Assistant</span>
               <button
+                type="button"
                 style={styles.clearButton}
                 onClick={clearChat}
+                disabled={isTyping}
               >
-                Clear chat
+                Clear view
               </button>
             </div>
           </div>
 
           <div style={styles.messages}>
-            {messages.map((message, index) => (
+            {isLoadingHistory && (
+              <p style={styles.loading}>
+                Loading your previous conversations...
+              </p>
+            )}
+
+            {messages.map((message) => (
               <div
-                key={index}
+                key={message.id || `${message.role}-${message.text}`}
                 style={{
                   ...styles.messageRow,
                   justifyContent:
@@ -215,15 +313,15 @@ function ChatPage() {
                       <div style={styles.sources}>
                         <strong>📚 Sources</strong>
 
-                        {message.sources.map((source) => (
+                        {message.sources.map((source, index) => (
                           <a
-                            key={source.id}
+                            key={source.id || index}
                             href={source.url}
                             target="_blank"
                             rel="noopener noreferrer"
                             style={styles.sourceLink}
                           >
-                            [{source.id}] {source.title} ↗
+                            {source.title || "Source"} ↗
                           </a>
                         ))}
                       </div>
@@ -252,20 +350,19 @@ function ChatPage() {
           </div>
 
           {error && (
-            <div style={styles.error}>
+            <div style={styles.error} role="alert">
               ⚠️ {error}
             </div>
           )}
 
-          {messages.length === 1 && (
+          {messages.length === 1 && !isLoadingHistory && (
             <div style={styles.suggestions}>
-              <p style={styles.suggestionTitle}>
-                ✨ Try asking:
-              </p>
+              <p style={styles.suggestionTitle}>✨ Try asking:</p>
 
               <div style={styles.suggestionList}>
                 {suggestions.map((suggestion) => (
                   <button
+                    type="button"
                     key={suggestion}
                     style={styles.suggestion}
                     onClick={() => sendMessage(suggestion)}
@@ -290,13 +387,15 @@ function ChatPage() {
               value={input}
               onChange={(event) => setInput(event.target.value)}
               placeholder="Ask anything about your career..."
-              disabled={isTyping}
+              disabled={isTyping || isLoadingHistory}
             />
 
             <button
               type="submit"
               style={styles.sendButton}
-              disabled={!input.trim() || isTyping}
+              disabled={
+                !input.trim() || isTyping || isLoadingHistory
+              }
             >
               Send ↑
             </button>
@@ -414,6 +513,11 @@ const styles = {
     flexDirection: "column",
     gap: "18px",
     background: "#fcfcff",
+  },
+  loading: {
+    textAlign: "center",
+    color: "#85869a",
+    fontSize: "13px",
   },
   messageRow: {
     display: "flex",

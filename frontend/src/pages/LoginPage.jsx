@@ -20,8 +20,8 @@ function LoginPage() {
   const handleChange = (e) => {
     const { name, value } = e.target;
 
-    setForm((prev) => ({
-      ...prev,
+    setForm((previous) => ({
+      ...previous,
       [name]: value,
     }));
 
@@ -45,74 +45,79 @@ function LoginPage() {
       return;
     }
 
-    setLoading(true);
-
     try {
-      // 1. Authenticate with the backend
-      const result = await authApi.login({
+      setLoading(true);
+
+      // Authenticate with the backend.
+      const loginResult = await authApi.login({
         email,
         password,
       });
 
-      const response = result?.data ?? result;
+      const response = loginResult?.data ?? loginResult;
 
-      // 2. Get access token
+      // Check the access token.
       const token = response?.access_token;
 
-      if (!token) {
+      if (!token || typeof token !== "string") {
         throw new Error(
-          "The server did not return an access token."
+          "The server did not return a valid access token."
         );
       }
 
-      // 3. Temporarily save token for the profile request
+      // Temporarily save token for the profile request.
       localStorage.setItem("aspira_token", token);
 
-      // 4. Get the authenticated user's profile
+      // Use user details from login response if available.
       let userData =
-        response.user ||
-        response.user_data ||
+        response?.user ||
+        response?.user_data ||
         null;
 
+      // Otherwise fetch the authenticated user's profile.
       if (!userData) {
         const profileResult = await authApi.getProfile();
         const profile = profileResult?.data ?? profileResult;
 
-        userData = profile.user || profile;
+        userData =
+          profile?.user ||
+          profile?.user_data ||
+          profile;
       }
 
-      if (!userData || typeof userData !== "object") {
+      if (
+        !userData ||
+        typeof userData !== "object" ||
+        Array.isArray(userData)
+      ) {
         throw new Error(
           "Unable to retrieve your account information."
         );
       }
 
-      // 5. Save the authenticated user and token
+      // Save user and token through AuthContext.
       login(userData, token);
 
-      // 6. Open dashboard
+      // Navigate to the dreams dashboard.
       navigate("/dreams", { replace: true });
-
     } catch (err) {
       console.error("Login error:", err);
 
-      // Clear unsuccessful login session
+      // Clear an unsuccessful login session.
       localStorage.removeItem("aspira_token");
       localStorage.removeItem("aspira_user");
-
       logout();
 
       const serverError =
-        err.response?.data?.detail ||
-        err.response?.data?.message ||
-        err.message;
+        err?.response?.data?.detail ||
+        err?.response?.data?.message ||
+        err?.message;
 
       setError(
         typeof serverError === "string"
           ? serverError
           : "Login failed. Please check your email and password."
       );
-
     } finally {
       setLoading(false);
     }
@@ -121,7 +126,6 @@ function LoginPage() {
   return (
     <main className="auth-page">
       <div className="auth-card">
-
         <div style={{ textAlign: "center", marginBottom: "30px" }}>
           <h2
             style={{
@@ -192,7 +196,7 @@ function LoginPage() {
             <button
               type="button"
               onClick={() =>
-                setShowPassword((prev) => !prev)
+                setShowPassword((previous) => !previous)
               }
               style={{
                 position: "absolute",
@@ -239,7 +243,6 @@ function LoginPage() {
         >
           Your journey begins with one step.
         </p>
-
       </div>
     </main>
   );

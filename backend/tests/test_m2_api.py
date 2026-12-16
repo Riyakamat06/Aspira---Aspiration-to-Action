@@ -403,3 +403,42 @@ def test_chat_stream_with_tools_sends_chunks_then_done(env):
         events = [_json.loads(line[6:]) for line in r.iter_lines() if line.startswith("data: ")]
     assert events[-1]["kind"] == "done" and events[-1]["tools_used"] == ["get_readiness_score"]
     assert "readiness score is" in "".join(e["text"] for e in events if e["kind"] == "delta")
+
+
+# ── adaptive re-planning ───────────────────────────────────────────────────
+def test_replan_preview_then_apply_keeps_finished_tasks_untouched(env):
+    from app.models.task import Task
+    c = env["client"]
+    h = signup(c)
+    rm = generate(c, h).json()
+    ids = [t["id"] for m in rm["milestones"] for t in m["tasks"]]
+    long_ago = date.today() - timedelta(days=30)
+    with env["Session"]() as s:
+        task_repository.update_task_status(s, ids[0], "completed")
+        for i in ids[1:4]:
+            s.get(Task, i).due_date = long_ago
+        s.commit()
+        finished_due = s.get(Task, ids[0]).due_date
+    url = f"/api/v1/roadmaps/{rm['id']}/replan"
+
+    preview = c.get(url, headers=h).json()
+    assert preview["applied"] is False and preview["overdue_tasks"] == 3 and len(preview["moves"]) >= 3
+    with env["Session"]() as s:  # a preview saves nothing
+        assert s.get(Task, ids[1]).due_date == long_ago
+
+    applied = c.post(url, headers=h).json()
+    assert applied["applied"] is True
+    with env["Session"]() as s:
+        assert all(s.get(Task, i).due_date >= date.today() for i in ids[1:4])
+        assert s.get(Task, ids[0]).due_date == finished_due
+    assert c.get(url, headers=h).json()["overdue_tasks"] == 0
+
+
+def test_replan_is_private_and_needs_login(env):
+    c = env["client"]
+    a, b = signup(c), signup(c, "other@example.com", "Other")
+    rm = generate(c, a).json()
+    url = f"/api/v1/roadmaps/{rm['id']}/replan"
+    assert c.get(url, headers=b).status_code == 404
+    assert c.post(url, headers=b).status_code == 404
+    assert c.get(url).status_code == 401

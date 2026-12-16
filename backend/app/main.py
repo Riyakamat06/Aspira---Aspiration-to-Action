@@ -1,8 +1,10 @@
 """Aspira application entry point (replaces the minimal main.py; agree the change with Sonali).
 
 * Creates the database tables at start-up (safe to repeat) through Ananya's init_db.
-* CORS from config (CORS_ORIGINS), gzip for large replies, and an ``X-Process-Time`` header.
-* Registers the auth, roadmap and chat routers under ``API_PREFIX`` (default ``/api/v1``).
+* CORS from config (CORS_ORIGINS) and gzip for large replies.
+* observability.py adds a request id and access log to every request, a clean JSON 500 for unexpected
+  errors, and ``/health/ready`` (database check). ``X-Process-Time`` is still sent.
+* Registers the auth, roadmap, re-plan and chat routers under ``API_PREFIX`` (default ``/api/v1``).
 * Turns AI failures into clean replies: provider down -> 503 (+Retry-After), blocked by the safety
   filter -> 422, unusable model output -> 502. Nothing leaks stack traces to the client.
 * ``/health`` stays exactly ``{"status": "ok"}`` (Sonali's test_health depends on it).
@@ -10,22 +12,25 @@
 Sonali's dream / journal / task / analytics routers are included at the bottom, with her temporary
 "demo user" function replaced by the real login through a dependency override.
 """
-import time
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy import text
 
 from app.config import settings
+from app.core import observability
+from app.db import session as db_session
 from app.db.init_db import init_db
-from app.routers import auth_router, chat_router, roadmap_router
+from app.routers import auth_router, chat_router, replan_router, roadmap_router
 from app.services.ai_client import AIBlockedError, AIResponseError, AIUnavailableError
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    observability.setup_logging()
     init_db()
     yield
 
@@ -39,12 +44,16 @@ app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_cr
                    allow_methods=["*"], allow_headers=["*"])
 
 
-@app.middleware("http")
-async def add_process_time(request: Request, call_next):
-    start = time.perf_counter()
-    response = await call_next(request)
-    response.headers["X-Process-Time"] = f"{(time.perf_counter() - start) * 1000:.1f}ms"
-    return response
+def _check_database() -> None:
+    with db_session.SessionLocal() as db:
+        db.execute(text("SELECT 1"))
+
+
+observability.install(
+    app, db_check=_check_database,
+    extras=lambda: {"ai_configured": bool(settings.gemini_api_key.get_secret_value()),
+                    "model": settings.gemini_model, "backup_models": settings.gemini_fallback_list,
+                    "rag_enabled": settings.rag_enabled, "tool_use_enabled": settings.tool_use_enabled})
 
 
 @app.exception_handler(AIUnavailableError)
@@ -72,6 +81,7 @@ def health():
 
 app.include_router(auth_router.router, prefix=settings.api_prefix)
 app.include_router(roadmap_router.router, prefix=settings.api_prefix)
+app.include_router(replan_router.router, prefix=settings.api_prefix)
 app.include_router(chat_router.router, prefix=settings.api_prefix)
 
 # Sonali's dream / journal / task / analytics routers. They all read the logged-in user from one

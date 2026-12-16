@@ -4,7 +4,7 @@
 * CORS from config (CORS_ORIGINS) and gzip for large replies.
 * observability.py adds a request id and access log to every request, a clean JSON 500 for unexpected
   errors, and ``/health/ready`` (database check). ``X-Process-Time`` is still sent.
-* Registers the auth, roadmap, re-plan and chat routers under ``API_PREFIX`` (default ``/api/v1``).
+* Registers the auth, roadmap, re-plan, evidence and chat routers under ``API_PREFIX`` (default ``/api/v1``).
 * Turns AI failures into clean replies: provider down -> 503 (+Retry-After), blocked by the safety
   filter -> 422, unusable model output -> 502. Nothing leaks stack traces to the client.
 * ``/health`` stays exactly ``{"status": "ok"}`` (Sonali's test_health depends on it).
@@ -24,8 +24,9 @@ from app.config import settings
 from app.core import observability
 from app.db import session as db_session
 from app.db.init_db import init_db
-from app.routers import auth_router, chat_router, replan_router, roadmap_router
+from app.routers import auth_router, chat_router, evidence_router, replan_router, roadmap_router
 from app.services.ai_client import AIBlockedError, AIResponseError, AIUnavailableError
+from app.services.evidence_rules import EvidenceError
 
 
 @asynccontextmanager
@@ -74,6 +75,11 @@ async def ai_bad_output(_: Request, __: AIResponseError):
                         content={"detail": "The AI returned an unusable answer. Please try again."})
 
 
+@app.exception_handler(EvidenceError)
+async def evidence_problem(_: Request, exc: EvidenceError):
+    return JSONResponse(status_code=exc.status, content={"detail": exc.message})
+
+
 @app.get("/health")
 def health():
     return {"status": "ok"}
@@ -82,6 +88,7 @@ def health():
 app.include_router(auth_router.router, prefix=settings.api_prefix)
 app.include_router(roadmap_router.router, prefix=settings.api_prefix)
 app.include_router(replan_router.router, prefix=settings.api_prefix)
+app.include_router(evidence_router.router, prefix=settings.api_prefix)
 app.include_router(chat_router.router, prefix=settings.api_prefix)
 
 # Sonali's dream / journal / task / analytics routers. They all read the logged-in user from one

@@ -442,3 +442,125 @@ def test_replan_is_private_and_needs_login(env):
     assert c.get(url, headers=b).status_code == 404
     assert c.post(url, headers=b).status_code == 404
     assert c.get(url).status_code == 401
+
+
+# ── evidence checking ──────────────────────────────────────────────────────
+import base64  # noqa: E402
+
+PNG_B64 = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"0" * 200).decode()
+
+
+def _tasks_by_type(roadmap_json):
+    return {t["task_type"]: t["id"] for m in roadmap_json["milestones"] for t in m["tasks"]}
+
+
+def _status(c, h, task_id):
+    return c.get(f"/api/v1/tasks/{task_id}", headers=h).json()["status"]
+
+
+def test_github_evidence_completes_a_project_task_and_cannot_be_reused(env, monkeypatch):
+    from app.services import evidence_service as ev
+    from app.services.evidence_rules import RepoInfo
+
+    async def fake_fetch(owner, repo):
+        return RepoInfo(True, commits=5, has_readme=True)
+
+    monkeypatch.setattr(ev, "fetch_repo_info", fake_fetch)
+    c = env["client"]
+    a, b = signup(c), signup(c, "b@example.com", "B")
+    ids_a, ids_b = _tasks_by_type(generate(c, a).json()), _tasks_by_type(generate(c, b).json())
+    url = "https://github.com/riya/aspira"
+
+    r = c.post(f"/api/v1/tasks/{ids_a['project']}/evidence/github", headers=a, json={"url": url})
+    assert r.status_code == 200 and r.json()["accepted"] and r.json()["task_status"] == "completed"
+    assert _status(c, a, ids_a["project"]) == "completed"
+    assert [e["status"] for e in c.get(f"/api/v1/tasks/{ids_a['project']}/evidence", headers=a).json()] == ["accepted"]
+
+    reused = c.post(f"/api/v1/tasks/{ids_b['project']}/evidence/github", headers=b, json={"url": url}).json()
+    assert reused["accepted"] is False and _status(c, b, ids_b["project"]) == "pending"
+    assert c.post(f"/api/v1/tasks/{ids_a['project']}/evidence/github", headers=b, json={"url": url}).status_code == 404
+    assert c.post(f"/api/v1/tasks/{ids_a['project']}/evidence/github", json={"url": url}).status_code == 401
+
+
+def test_evidence_must_match_the_task_type(env):
+    c = env["client"]
+    h = signup(c)
+    ids = _tasks_by_type(generate(c, h).json())
+    r = c.post(f"/api/v1/tasks/{ids['course']}/evidence/github", headers=h, json={"url": "https://github.com/a/b"})
+    assert r.status_code == 400 and "certificate" in r.json()["detail"]
+
+
+def test_certificate_evidence(env):
+    c = env["client"]
+    h = signup(c)
+    ids = _tasks_by_type(generate(c, h).json())
+    bad = c.post(f"/api/v1/tasks/{ids['course']}/evidence/certificate", headers=h,
+                 json={"url": "https://example.com/my-certificate-123"}).json()
+    assert bad["accepted"] is False and _status(c, h, ids["course"]) == "pending"
+    good = c.post(f"/api/v1/tasks/{ids['course']}/evidence/certificate", headers=h,
+                  json={"url": "https://www.coursera.org/account/accomplishments/verify/ABC123XYZ"}).json()
+    assert good["accepted"] and good["task_status"] == "completed"
+
+
+def test_quiz_is_written_by_ai_graded_by_us_and_single_use(env, monkeypatch):
+    from app.services import evidence_service as ev
+    monkeypatch.setattr(ev.random, "shuffle", lambda items: None)  # keep the AI's option order for the test
+    c = env["client"]
+    h = signup(c)
+    ids = _tasks_by_type(generate(c, h).json())
+
+    async def fake_structured(prompt, *, system, schema, **kw):
+        return schema(questions=[ev._AIQuestion(question=f"Question {i}?", correct_index=i % 4,
+                                                options=[f"a{i}", f"b{i}", f"c{i}", f"d{i}"]) for i in range(5)])
+
+    env["ai"].generate_structured = fake_structured
+    url = f"/api/v1/tasks/{ids['learning']}"
+    quiz = c.post(f"{url}/quiz", headers=h).json()
+    assert len(quiz["questions"]) == 5 and all(len(q["options"]) == 4 for q in quiz["questions"])
+    assert "correct" not in str(quiz) and quiz["token"]
+
+    failed = c.post(f"{url}/quiz/submit", headers=h, json={"token": quiz["token"], "answers": [3, 3, 3, 3, 3]}).json()
+    assert failed["accepted"] is False and _status(c, h, ids["learning"]) == "pending"
+    again = c.post(f"{url}/quiz/submit", headers=h, json={"token": quiz["token"], "answers": [0, 1, 2, 3, 0]})
+    assert again.status_code == 400  # a used quiz cannot be replayed with the answers it revealed
+
+    fresh = c.post(f"{url}/quiz", headers=h).json()
+    passed = c.post(f"{url}/quiz/submit", headers=h, json={"token": fresh["token"], "answers": [0, 1, 2, 3, 0]}).json()
+    assert passed["accepted"] and passed["task_status"] == "completed"
+    assert _status(c, h, ids["learning"]) == "completed"
+
+
+def test_screenshot_is_read_by_the_model_and_cannot_be_reused(env):
+    from app.services import evidence_service as ev
+    c = env["client"]
+    a, b = signup(c), signup(c, "b@example.com", "B")
+    ids_a, ids_b = _tasks_by_type(generate(c, a).json()), _tasks_by_type(generate(c, b).json())
+    seen = {}
+
+    async def fake_structured(contents, *, system, schema, **kw):
+        seen["parts"] = len(contents[0].parts)
+        return ev._AIVision(shows_task_done=True, confidence=0.9, what_is_visible="a terminal", reason="Shows the output.")
+
+    env["ai"].generate_structured = fake_structured
+    body = {"image_base64": PNG_B64, "mime_type": "image/png"}
+    ok = c.post(f"/api/v1/tasks/{ids_a['practical']}/evidence/screenshot", headers=a, json=body).json()
+    assert ok["accepted"] and ok["task_status"] == "completed" and seen["parts"] == 2  # the image and the text
+    reused = c.post(f"/api/v1/tasks/{ids_b['practical']}/evidence/screenshot", headers=b, json=body).json()
+    assert reused["accepted"] is False
+    fake_file = {"image_base64": base64.b64encode(b"this is not an image" * 10).decode(), "mime_type": "image/png"}
+    assert c.post(f"/api/v1/tasks/{ids_b['practical']}/evidence/screenshot", headers=b, json=fake_file).status_code == 400
+
+
+def test_low_confidence_screenshot_is_not_accepted(env):
+    from app.services import evidence_service as ev
+    c = env["client"]
+    h = signup(c)
+    ids = _tasks_by_type(generate(c, h).json())
+
+    async def unsure(contents, *, system, schema, **kw):
+        return ev._AIVision(shows_task_done=True, confidence=0.3, what_is_visible="a blurry page", reason="Unclear.")
+
+    env["ai"].generate_structured = unsure
+    r = c.post(f"/api/v1/tasks/{ids['practical']}/evidence/screenshot", headers=h,
+               json={"image_base64": PNG_B64, "mime_type": "image/png"}).json()
+    assert r["accepted"] is False and _status(c, h, ids["practical"]) == "pending"

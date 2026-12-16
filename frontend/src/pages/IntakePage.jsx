@@ -1,9 +1,11 @@
 
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import useAuth from "../hooks/useAuth";
 
 function IntakePage() {
   const navigate = useNavigate();
+  const { user } = useAuth();
 
   const [form, setForm] = useState({
     title: "",
@@ -17,6 +19,13 @@ function IntakePage() {
 
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+
+  // Identify the logged-in account
+  const userId = user?.id || user?._id || user?.email;
+
+  const storageKey = userId
+    ? `aspiraDreams_${userId}`
+    : null;
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -32,6 +41,11 @@ function IntakePage() {
   const handleSubmit = (e) => {
     e.preventDefault();
     setError("");
+
+    if (!userId || !storageKey) {
+      setError("Please log in before creating a dream.");
+      return;
+    }
 
     if (form.title.trim().length < 3) {
       setError("Please enter a dream title with at least 3 characters.");
@@ -51,7 +65,8 @@ function IntakePage() {
     setLoading(true);
 
     try {
-      const savedData = localStorage.getItem("aspiraDreams");
+      const savedData = localStorage.getItem(storageKey);
+
       const existingDreams = savedData
         ? JSON.parse(savedData)
         : [];
@@ -62,6 +77,7 @@ function IntakePage() {
 
       const newDream = {
         id: Date.now().toString(),
+        userId: String(userId),
         title: form.title.trim(),
         category: form.category,
         description: form.description.trim(),
@@ -73,10 +89,13 @@ function IntakePage() {
         createdAt: new Date().toISOString(),
       };
 
-      const updatedDreams = [...existingDreams, newDream];
+      const updatedDreams = [
+        ...existingDreams,
+        newDream,
+      ];
 
       localStorage.setItem(
-        "aspiraDreams",
+        storageKey,
         JSON.stringify(updatedDreams)
       );
 
@@ -91,7 +110,6 @@ function IntakePage() {
   return (
     <div className="intake-page">
 
-      {/* Header */}
       <header className="intake-header">
         <h2>
           ASPIRA<span style={{ color: "#20243a" }}>.</span>
@@ -107,7 +125,6 @@ function IntakePage() {
 
       <main className="intake-container">
 
-        {/* Page Heading */}
         <div className="intake-heading">
           <span>YOUR FUTURE STARTS HERE</span>
 
@@ -119,7 +136,6 @@ function IntakePage() {
           </p>
         </div>
 
-        {/* Progress Indicator */}
         <div
           style={{
             display: "flex",
@@ -151,10 +167,8 @@ function IntakePage() {
           />
         </div>
 
-        {/* Dream Form */}
         <form className="intake-form" onSubmit={handleSubmit}>
 
-          {/* Section 1 */}
           <section className="form-section">
             <h3>01 — Define your aspiration</h3>
 
@@ -209,7 +223,6 @@ function IntakePage() {
             />
           </section>
 
-          {/* Section 2 */}
           <section className="form-section">
             <h3>02 — Understand your starting point</h3>
 
@@ -251,7 +264,6 @@ function IntakePage() {
             />
           </section>
 
-          {/* Section 3 */}
           <section className="form-section">
             <h3>03 — Plan your commitment</h3>
 
@@ -294,7 +306,6 @@ function IntakePage() {
             </select>
           </section>
 
-          {/* Error Message */}
           {error && (
             <p
               role="alert"
@@ -308,7 +319,6 @@ function IntakePage() {
             </p>
           )}
 
-          {/* Form Buttons */}
           <div className="intake-actions">
             <button
               type="button"
@@ -346,3 +356,4 @@ function IntakePage() {
 }
 
 export default IntakePage;
+

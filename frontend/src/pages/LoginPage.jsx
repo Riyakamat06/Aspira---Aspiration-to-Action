@@ -2,10 +2,11 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import useAuth from "../hooks/useAuth";
+import authApi from "../api/authApi";
 
 function LoginPage() {
   const navigate = useNavigate();
-  const { login } = useAuth();
+  const { login, logout } = useAuth();
 
   const [form, setForm] = useState({
     email: "",
@@ -27,10 +28,19 @@ function LoginPage() {
     setError("");
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    setError("");
 
-    if (form.password.length < 6) {
+    const email = form.email.trim().toLowerCase();
+    const password = form.password;
+
+    if (!email || !password) {
+      setError("Please enter your email and password.");
+      return;
+    }
+
+    if (password.length < 6) {
       setError("Password must contain at least 6 characters.");
       return;
     }
@@ -38,15 +48,72 @@ function LoginPage() {
     setLoading(true);
 
     try {
-      // Demo login until backend authentication is connected
-      login({
-        email: form.email.trim(),
-        name: form.email.trim().split("@")[0],
+      // 1. Authenticate with the backend
+      const result = await authApi.login({
+        email,
+        password,
       });
 
-      navigate("/dreams");
-    } catch {
-      setError("Something went wrong. Please try again.");
+      const response = result?.data ?? result;
+
+      // 2. Get access token
+      const token = response?.access_token;
+
+      if (!token) {
+        throw new Error(
+          "The server did not return an access token."
+        );
+      }
+
+      // 3. Temporarily save token for the profile request
+      localStorage.setItem("aspira_token", token);
+
+      // 4. Get the authenticated user's profile
+      let userData =
+        response.user ||
+        response.user_data ||
+        null;
+
+      if (!userData) {
+        const profileResult = await authApi.getProfile();
+        const profile = profileResult?.data ?? profileResult;
+
+        userData = profile.user || profile;
+      }
+
+      if (!userData || typeof userData !== "object") {
+        throw new Error(
+          "Unable to retrieve your account information."
+        );
+      }
+
+      // 5. Save the authenticated user and token
+      login(userData, token);
+
+      // 6. Open dashboard
+      navigate("/dreams", { replace: true });
+
+    } catch (err) {
+      console.error("Login error:", err);
+
+      // Clear unsuccessful login session
+      localStorage.removeItem("aspira_token");
+      localStorage.removeItem("aspira_user");
+
+      logout();
+
+      const serverError =
+        err.response?.data?.detail ||
+        err.response?.data?.message ||
+        err.message;
+
+      setError(
+        typeof serverError === "string"
+          ? serverError
+          : "Login failed. Please check your email and password."
+      );
+
+    } finally {
       setLoading(false);
     }
   };
@@ -54,6 +121,7 @@ function LoginPage() {
   return (
     <main className="auth-page">
       <div className="auth-card">
+
         <div style={{ textAlign: "center", marginBottom: "30px" }}>
           <h2
             style={{
@@ -71,16 +139,27 @@ function LoginPage() {
 
         <h1>Welcome back!</h1>
 
-        <p>Sign in to continue working towards your dreams.</p>
+        <p>
+          Sign in to continue working towards your dreams.
+        </p>
 
         {error && (
-          <p style={{ color: "#dc2626", fontSize: "13px" }}>
+          <p
+            role="alert"
+            style={{
+              color: "#dc2626",
+              fontSize: "13px",
+              marginTop: "12px",
+            }}
+          >
             {error}
           </p>
         )}
 
         <form onSubmit={handleSubmit}>
-          <label htmlFor="email">Email address</label>
+          <label htmlFor="email">
+            Email address
+          </label>
 
           <input
             id="email"
@@ -93,7 +172,9 @@ function LoginPage() {
             required
           />
 
-          <label htmlFor="password">Password</label>
+          <label htmlFor="password">
+            Password
+          </label>
 
           <div style={{ position: "relative" }}>
             <input
@@ -110,7 +191,9 @@ function LoginPage() {
 
             <button
               type="button"
-              onClick={() => setShowPassword((prev) => !prev)}
+              onClick={() =>
+                setShowPassword((prev) => !prev)
+              }
               style={{
                 position: "absolute",
                 right: "12px",
@@ -141,7 +224,9 @@ function LoginPage() {
           }}
         >
           Don't have an account?{" "}
-          <Link to="/register">Create account</Link>
+          <Link to="/register">
+            Create account
+          </Link>
         </p>
 
         <p
@@ -154,6 +239,7 @@ function LoginPage() {
         >
           Your journey begins with one step.
         </p>
+
       </div>
     </main>
   );

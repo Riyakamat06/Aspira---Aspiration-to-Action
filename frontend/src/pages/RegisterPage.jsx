@@ -1,11 +1,10 @@
 
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import useAuth from "../hooks/useAuth";
+import authApi from "../api/authApi";
 
 function RegisterPage() {
   const navigate = useNavigate();
-  const { login } = useAuth();
 
   const [form, setForm] = useState({
     name: "",
@@ -16,6 +15,7 @@ function RegisterPage() {
 
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
   const [loading, setLoading] = useState(false);
 
   const handleChange = (e) => {
@@ -27,9 +27,10 @@ function RegisterPage() {
     }));
 
     setError("");
+    setSuccess("");
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
     if (form.name.trim().length < 2) {
@@ -48,17 +49,28 @@ function RegisterPage() {
     }
 
     setLoading(true);
+    setError("");
+    setSuccess("");
 
     try {
-      // Demo registration until backend is connected
-      login({
+      // Register user through backend API
+      await authApi.register({
         name: form.name.trim(),
         email: form.email.trim(),
+        password: form.password,
       });
 
-      navigate("/dreams");
-    } catch {
-      setError("Registration failed. Please try again.");
+      setSuccess("Account created successfully! Redirecting to login...");
+
+      setTimeout(() => {
+        navigate("/login");
+      }, 1500);
+
+    } catch (err) {
+      setError(
+        err.message || "Registration failed. Please try again."
+      );
+    } finally {
       setLoading(false);
     }
   };
@@ -97,6 +109,19 @@ function RegisterPage() {
             }}
           >
             {error}
+          </p>
+        )}
+
+        {success && (
+          <p
+            role="status"
+            style={{
+              color: "#16a34a",
+              fontSize: "13px",
+              marginTop: "12px",
+            }}
+          >
+            {success}
           </p>
         )}
 

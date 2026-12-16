@@ -3,17 +3,17 @@ import React, { useState } from "react";
 import chatApi from "../api/chatApi";
 import "./ChatWindow.css";
 
-const ChatWindow = () => {
+const ChatWindow = ({ dreamId = null }) => {
   const [messages, setMessages] = useState([
     {
       role: "assistant",
-      content: "Hello! 👋 Welcome to ASPIRA. What career goal can I help you with today?",
+      content:
+        "Hello! 👋 Welcome to ASPIRA. What career goal can I help you with today?",
     },
   ]);
 
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
-  const [conversationId, setConversationId] = useState(null);
 
   const sendMessage = async (e) => {
     e.preventDefault();
@@ -33,11 +33,7 @@ const ChatWindow = () => {
     try {
       const response = await chatApi.sendMessage(
         userMessage,
-        conversationId
-      );
-
-      setConversationId(
-        response.conversation_id || conversationId
+        dreamId
       );
 
       setMessages((prev) => [
@@ -46,7 +42,6 @@ const ChatWindow = () => {
           role: "assistant",
           content:
             response.reply ||
-            response.message ||
             "I received your message.",
         },
       ]);
@@ -55,7 +50,9 @@ const ChatWindow = () => {
         ...prev,
         {
           role: "assistant",
-          content: "Sorry! Something went wrong. Please try again.",
+          content:
+            error.message ||
+            "Sorry! Something went wrong. Please try again.",
         },
       ]);
     } finally {
@@ -95,7 +92,10 @@ const ChatWindow = () => {
         )}
       </div>
 
-      <form className="chat-input-area" onSubmit={sendMessage}>
+      <form
+        className="chat-input-area"
+        onSubmit={sendMessage}
+      >
         <input
           type="text"
           value={input}
@@ -104,7 +104,10 @@ const ChatWindow = () => {
           disabled={loading}
         />
 
-        <button type="submit" disabled={loading || !input.trim()}>
+        <button
+          type="submit"
+          disabled={loading || !input.trim()}
+        >
           ➤
         </button>
       </form>

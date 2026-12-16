@@ -9,20 +9,29 @@ function DreamListPage() {
 
   const [dreams, setDreams] = useState([]);
 
-  // Load saved dreams when the dashboard opens
+  // Create a separate storage key for each logged-in account
+  const userId = user?.id || user?._id || user?.email;
+  const storageKey = userId ? `aspiraDreams_${userId}` : null;
+
+  // Load only this user's dreams
   useEffect(() => {
+    if (!storageKey) {
+      setDreams([]);
+      return;
+    }
+
     try {
       const savedDreams = JSON.parse(
-        localStorage.getItem("aspiraDreams") || "[]"
+        localStorage.getItem(storageKey) || "[]"
       );
 
       setDreams(Array.isArray(savedDreams) ? savedDreams : []);
     } catch {
       setDreams([]);
     }
-  }, []);
+  }, [storageKey]);
 
-  // Count completed tasks across all dreams
+  // Count completed tasks
   const completedTasks = dreams.reduce((total, dream) => {
     const phases = Array.isArray(dream.roadmapTasks)
       ? dream.roadmapTasks
@@ -42,8 +51,10 @@ function DreamListPage() {
     return total + completed;
   }, 0);
 
-  // Delete a dream
+  // Delete a dream belonging to the current account
   const handleDelete = (id) => {
+    if (!storageKey) return;
+
     const confirmed = window.confirm(
       "Are you sure you want to delete this dream?"
     );
@@ -57,12 +68,12 @@ function DreamListPage() {
     setDreams(updatedDreams);
 
     localStorage.setItem(
-      "aspiraDreams",
+      storageKey,
       JSON.stringify(updatedDreams)
     );
   };
 
-  // Calculate progress for an individual dream
+  // Calculate individual dream progress
   const getDreamProgress = (dream) => {
     const phases = Array.isArray(dream.roadmapTasks)
       ? dream.roadmapTasks
@@ -84,9 +95,7 @@ function DreamListPage() {
   const userName = user?.name || "Achiever";
 
   const careerAreas = new Set(
-    dreams
-      .map((dream) => dream.category)
-      .filter(Boolean)
+    dreams.map((dream) => dream.category).filter(Boolean)
   ).size;
 
   const roadmapsStarted = dreams.filter(
@@ -99,7 +108,6 @@ function DreamListPage() {
     <div className="dashboard-layout">
       <main className="dashboard-main">
 
-        {/* Dashboard Header */}
         <header className="dashboard-header">
           <div>
             <p style={{ color: "#6558d3", fontWeight: "600" }}>
@@ -118,7 +126,6 @@ function DreamListPage() {
           </button>
         </header>
 
-        {/* Welcome Section */}
         <section className="welcome-card">
           <div>
             <h2>Your dreams deserve a plan.</h2>
@@ -136,9 +143,7 @@ function DreamListPage() {
           <span style={{ fontSize: "65px" }}>🚀</span>
         </section>
 
-        {/* Statistics */}
         <section className="stats-grid">
-
           <div className="stat-card">
             <h3>{dreams.length}</h3>
             <p>Total Dreams</p>
@@ -162,16 +167,12 @@ function DreamListPage() {
             <p>Tasks Completed</p>
             <span>🏆 Your achievements</span>
           </div>
-
         </section>
 
-        {/* Dreams Section */}
         <section className="dreams-section">
-
           <div className="section-heading">
             <div>
               <h2>My Dreams ✨</h2>
-
               <p>
                 Your aspirations and learning journeys in one place.
               </p>
@@ -179,8 +180,6 @@ function DreamListPage() {
           </div>
 
           {dreams.length === 0 ? (
-
-            /* Empty State */
             <div className="empty-state">
               <div style={{ fontSize: "55px" }}>🌱</div>
 
@@ -196,18 +195,13 @@ function DreamListPage() {
                 + Add Your First Dream
               </button>
             </div>
-
           ) : (
-
-            /* Dream Cards */
             <div className="dream-cards">
-
               {dreams.map((dream) => {
                 const progress = getDreamProgress(dream);
 
                 return (
                   <article className="dream-card" key={dream.id}>
-
                     <span className="dream-category">
                       {dream.category || "Personal Goal"}
                     </span>
@@ -233,9 +227,7 @@ function DreamListPage() {
                       </span>
                     </div>
 
-                    {/* Progress */}
                     <div className="dream-progress">
-
                       <div className="progress-heading">
                         <span>Learning Progress</span>
                         <strong>{progress}%</strong>
@@ -247,12 +239,9 @@ function DreamListPage() {
                           style={{ width: `${progress}%` }}
                         />
                       </div>
-
                     </div>
 
-                    {/* Actions */}
                     <div className="dream-actions">
-
                       <button
                         onClick={() =>
                           navigate(`/roadmap/${dream.id}`)
@@ -267,18 +256,13 @@ function DreamListPage() {
                       >
                         Delete
                       </button>
-
                     </div>
-
                   </article>
                 );
               })}
-
             </div>
           )}
-
         </section>
-
       </main>
     </div>
   );

@@ -3,19 +3,22 @@ import apiClient from "./apiClient";
 
 const chatApi = {
   // Send a message to the chatbot
-  sendMessage: (message, conversationId = null) =>
+  sendMessage: (message, dreamId = null) =>
     apiClient.post("/chat", {
       message,
-      conversation_id: conversationId,
+      ...(dreamId ? { dream_id: dreamId } : {}),
     }),
 
   // Get previous chat messages
-  getChatHistory: (conversationId) =>
-    apiClient.get(`/chat/${conversationId}`),
+  getChatHistory: () =>
+    apiClient.get("/chat/history"),
 
-  // Delete a conversation
-  deleteConversation: (conversationId) =>
-    apiClient.delete(`/chat/${conversationId}`),
+  // Send a message using streaming
+  streamMessage: (message, dreamId = null) =>
+    apiClient.post("/chat/stream", {
+      message,
+      ...(dreamId ? { dream_id: dreamId } : {}),
+    }),
 };
 
 export default chatApi;

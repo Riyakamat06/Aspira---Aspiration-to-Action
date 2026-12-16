@@ -2,13 +2,26 @@
 import apiClient from "./apiClient";
 
 const authApi = {
-  register: (userData) => apiClient.post("/auth/register", userData),
+  // Register a new account
+  register: async (userData) => {
+    return await apiClient.post("/auth/register", userData);
+  },
 
-  login: (credentials) => apiClient.post("/auth/login", credentials),
+  // Login existing account
+  login: async (credentials) => {
+    return await apiClient.post("/auth/login", credentials);
+  },
 
-  getProfile: () => apiClient.get("/auth/me"),
+  // Get logged-in user's profile
+  getProfile: async () => {
+    return await apiClient.get("/auth/me");
+  },
 
-  logout: () => apiClient.post("/auth/logout", {}),
+  // Clear local authentication
+  logout: () => {
+    localStorage.removeItem("aspira_token");
+    localStorage.removeItem("aspira_user");
+  },
 };
 
 export default authApi;

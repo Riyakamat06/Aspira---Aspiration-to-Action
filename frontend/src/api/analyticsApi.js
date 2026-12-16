@@ -6,9 +6,9 @@ const analyticsApi = {
   getOverallProgress: () =>
     apiClient.get("/analytics/progress"),
 
-  // Get weekly progress
-  getWeeklyProgress: () =>
-    apiClient.get("/analytics/weekly-progress"),
+  // Get weekly progress for a specific dream
+  getWeeklyProgress: (dreamId) =>
+    apiClient.get(`/analytics/weekly/${dreamId}`),
 
   // Get roadmap progress
   getRoadmapProgress: (roadmapId) =>

@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import chatApi from "../api/chatApi";
+import useAuth from "../hooks/useAuth";
 
 const suggestions = [
   "How can I become a Web Developer?",
@@ -19,31 +20,49 @@ const welcomeMessage = {
 function ChatPage() {
   const navigate = useNavigate();
   const messagesEndRef = useRef(null);
+  const { user, userId } = useAuth();
 
-  const [messages, setMessages] = useState(() => {
-    try {
-      const saved = JSON.parse(
-        localStorage.getItem("aspiraChatHistory") || "null"
-      );
+  // Separate storage for each account
+  const storageKey = userId
+    ? `aspiraChatHistory_${userId}`
+    : null;
 
-      return Array.isArray(saved) && saved.length
-        ? saved
-        : [welcomeMessage];
-    } catch {
-      return [welcomeMessage];
-    }
-  });
-
+  const [messages, setMessages] = useState([welcomeMessage]);
   const [input, setInput] = useState("");
   const [isTyping, setIsTyping] = useState(false);
   const [error, setError] = useState("");
 
+  // Load the current user's chat history
   useEffect(() => {
+    if (!storageKey) {
+      setMessages([welcomeMessage]);
+      return;
+    }
+
+    try {
+      const saved = JSON.parse(
+        localStorage.getItem(storageKey) || "null"
+      );
+
+      setMessages(
+        Array.isArray(saved) && saved.length
+          ? saved
+          : [welcomeMessage]
+      );
+    } catch {
+      setMessages([welcomeMessage]);
+    }
+  }, [storageKey]);
+
+  // Save chat history only for the current account
+  useEffect(() => {
+    if (!storageKey) return;
+
     localStorage.setItem(
-      "aspiraChatHistory",
+      storageKey,
       JSON.stringify(messages)
     );
-  }, [messages]);
+  }, [messages, storageKey]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({
@@ -55,6 +74,11 @@ function ChatPage() {
     const question = message.trim();
 
     if (!question || isTyping) return;
+
+    if (!userId || !storageKey) {
+      setError("Please log in to use ASPIRA Career Assistant.");
+      return;
+    }
 
     setError("");
     setInput("");
@@ -95,11 +119,15 @@ function ChatPage() {
     }
   };
 
+  // Clear only this user's chat
   const clearChat = () => {
     setMessages([welcomeMessage]);
     setInput("");
     setError("");
-    localStorage.removeItem("aspiraChatHistory");
+
+    if (storageKey) {
+      localStorage.removeItem(storageKey);
+    }
   };
 
   return (
@@ -195,8 +223,7 @@ function ChatPage() {
                             rel="noopener noreferrer"
                             style={styles.sourceLink}
                           >
-                            [{source.id}] {source.title}
-                            ↗
+                            [{source.id}] {source.title} ↗
                           </a>
                         ))}
                       </div>
@@ -205,8 +232,7 @@ function ChatPage() {
                   {message.role === "assistant" &&
                     message.tools_used?.length > 0 && (
                       <small style={styles.tools}>
-                        Tools used:{" "}
-                        {message.tools_used.join(", ")}
+                        Tools used: {message.tools_used.join(", ")}
                       </small>
                     )}
                 </div>

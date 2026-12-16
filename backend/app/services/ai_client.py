@@ -203,12 +203,17 @@ class GeminiClient:
                                   declarations: Sequence[types.FunctionDeclaration],
                                   execute: Callable[[str, dict], Awaitable[dict]],
                                   temperature: float = 0.5, max_tokens: int | None = None,
-                                  max_rounds: int | None = None) -> "ToolRunResult":
+                                  max_rounds: int | None = None,
+                                  force_tool: bool = False) -> "ToolRunResult":
         """Let the model call our functions, run them, hand the results back, repeat until it answers.
 
         ``declarations`` describe the functions (name, purpose, parameters). ``execute(name, args)`` runs one
         and returns a JSON-friendly dict. The loop is capped at ``max_rounds`` so a confused model cannot
         spin forever; after the cap the model is asked to answer with what it has.
+
+        ``force_tool=True`` makes the FIRST round mandatory: the model must call one of the functions
+        (mode ANY) instead of answering from memory. Used when our own code can tell the question is
+        about the learner's personal data, so the answer is always based on real numbers.
         """
         max_rounds = max_rounds or settings.max_tool_rounds
         history = list(contents)
@@ -218,6 +223,9 @@ class GeminiClient:
             if round_no < max_rounds:  # the last round has no tools, which forces a written answer
                 cfg.tools = [types.Tool(function_declarations=list(declarations))]
                 cfg.automatic_function_calling = types.AutomaticFunctionCallingConfig(disable=True)
+                if force_tool and round_no == 0:
+                    cfg.tool_config = types.ToolConfig(
+                        function_calling_config=types.FunctionCallingConfig(mode="ANY"))
             resp = await self._call(lambda m, c=history, g=cfg: self._client.aio.models.generate_content(
                 model=m, contents=c, config=g))
             requested = list(getattr(resp, "function_calls", None) or [])

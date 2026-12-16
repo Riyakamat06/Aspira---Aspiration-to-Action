@@ -103,12 +103,24 @@ async def _retrieve(message: str, ctx: ChatContext, ai) -> list:
         return []
 
 
-async def _generate(contents, ctx: ChatContext, ai) -> tuple[str, list[str]]:
+_PERSONAL = re.compile(
+    r"\b(am i ready|how ready|readiness|ready score|my (progress|score|tasks?|roadmap|status|deadlines?)|"
+    r"how (far|am i doing)|on track|behind|overdue|what('s| is) next|tasks? (left|remaining|pending)|"
+    r"how many tasks)\b", re.IGNORECASE)
+
+
+def wants_personal_data(message: str) -> bool:
+    """Our own rule (no AI): is this question about the learner's own progress? If so a tool call is mandatory."""
+    return bool(_PERSONAL.search(message))
+
+
+async def _generate(contents, ctx: ChatContext, ai, message: str = "") -> tuple[str, list[str]]:
     """One model answer; with a ToolBox the model may first call functions. Returns (raw text, tools used)."""
     if ctx.tools is not None and settings.tool_use_enabled:
         run = await ai.generate_with_tools(contents, system=CHAT_SYSTEM, declarations=DECLARATIONS,
                                            execute=ctx.tools.execute, temperature=0.5,
-                                           max_tokens=settings.gemini_chat_max_output_tokens)
+                                           max_tokens=settings.gemini_chat_max_output_tokens,
+                                           force_tool=wants_personal_data(message))
         return run.text, [c.name for c in run.calls]
     raw = await ai.generate_text(contents, system=CHAT_SYSTEM, temperature=0.5,
                                  max_tokens=settings.gemini_chat_max_output_tokens)
@@ -123,7 +135,7 @@ async def reply(message: str, history: Sequence[ChatTurn], ctx: ChatContext, *,
     ai = ai or get_ai_client()
     hits = await _retrieve(guard.text, ctx, ai)
     contents = build_contents(guard.text, history, ctx, rag_service.build_reference_block(hits))
-    raw, tools_used = await _generate(contents, ctx, ai)
+    raw, tools_used = await _generate(contents, ctx, ai, guard.text)
     off, text = split_off_topic(raw)
     if off:
         return ChatReply(text=text or disclaimers.refusal(), in_scope=False)
@@ -163,7 +175,7 @@ async def stream_reply(message: str, history: Sequence[ChatTurn], ctx: ChatConte
     contents = build_contents(guard.text, history, ctx, rag_service.build_reference_block(hits))
 
     if ctx.tools is not None and settings.tool_use_enabled:
-        raw, tools_used = await _generate(contents, ctx, ai)
+        raw, tools_used = await _generate(contents, ctx, ai, guard.text)
         off, text = split_off_topic(raw)
         if off:
             yield StreamEvent(kind="refused", text=text or disclaimers.refusal())

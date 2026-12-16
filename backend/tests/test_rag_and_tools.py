@@ -19,7 +19,7 @@ from google.genai import types
 from app.config import settings
 from app.services import ai_client, knowledge_base, rag_service
 from app.services.ai_client import AIResponseError, GeminiClient
-from app.services.chat_service import ChatContext, reply
+from app.services.chat_service import ChatContext, reply, wants_personal_data
 from app.services.chat_tools import DECLARATIONS
 from app.services.knowledge_base import KnowledgeBase, cosine, load_resources
 
@@ -205,3 +205,31 @@ def test_tool_loop_is_capped():
         asyncio.run(client.generate_with_tools(contents, system="s", declarations=DECLARATIONS,
                                                execute=execute, max_rounds=2))
     assert seen[-1][1] is None  # the final round is sent without tools to force an answer
+
+
+def test_personal_questions_are_detected_by_our_own_rule():
+    for q in ["How ready am I for jobs?", "what is my progress", "Am I on track?", "do I have overdue tasks",
+              "What's next on my roadmap?", "how many tasks are left"]:
+        assert wants_personal_data(q), q
+    for q in ["Where can I learn SQL joins?", "What does a data analyst do?", "How do I prepare for interviews?"]:
+        assert not wants_personal_data(q), q
+
+
+def test_first_round_is_forced_to_call_a_tool_when_requested():
+    seen = []
+    client, _ = _client_with([_fc_response("get_readiness_score"), _fc_response(text="Score 7.")])
+    orig = client._client.aio.models.generate_content
+
+    async def spy(*, model, contents, config):
+        seen.append(getattr(config.tool_config.function_calling_config, "mode", None) if config.tool_config else None)
+        return await orig(model=model, contents=contents, config=config)
+
+    client._client.aio.models.generate_content = spy
+
+    async def execute(name, args):
+        return {"score": 7}
+
+    contents = [types.Content(role="user", parts=[types.Part(text="how ready am I?")])]
+    asyncio.run(client.generate_with_tools(contents, system="s", declarations=DECLARATIONS,
+                                           execute=execute, force_tool=True))
+    assert str(seen[0]).endswith("ANY") and seen[1] is None  # forced once, then back to automatic

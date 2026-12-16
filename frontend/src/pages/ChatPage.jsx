@@ -1,6 +1,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import chatApi from "../api/chatApi";
 
 const suggestions = [
   "How can I become a Web Developer?",
@@ -12,6 +13,7 @@ const suggestions = [
 const welcomeMessage = {
   role: "assistant",
   text: "Hello! 👋 Welcome to ASPIRA Career Assistant. I'm here to help you explore career paths, learn new skills and plan your future. What would you like to know?",
+  sources: [],
 };
 
 function ChatPage() {
@@ -24,7 +26,7 @@ function ChatPage() {
         localStorage.getItem("aspiraChatHistory") || "null"
       );
 
-      return Array.isArray(saved) && saved.length > 0
+      return Array.isArray(saved) && saved.length
         ? saved
         : [welcomeMessage];
     } catch {
@@ -34,139 +36,75 @@ function ChatPage() {
 
   const [input, setInput] = useState("");
   const [isTyping, setIsTyping] = useState(false);
+  const [error, setError] = useState("");
 
-  // Save chat history
   useEffect(() => {
-    try {
-      localStorage.setItem(
-        "aspiraChatHistory",
-        JSON.stringify(messages)
-      );
-    } catch (error) {
-      console.error("Unable to save chat history:", error);
-    }
+    localStorage.setItem(
+      "aspiraChatHistory",
+      JSON.stringify(messages)
+    );
   }, [messages]);
 
-  // Scroll to the latest message
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({
       behavior: "smooth",
     });
   }, [messages, isTyping]);
 
-  // Career responses
-  const getResponse = (question) => {
-    const text = question.toLowerCase();
-
-    if (
-      text.includes("web developer") ||
-      text.includes("web development")
-    ) {
-      return "🌐 WEB DEVELOPMENT ROADMAP\n\n1. HTML – Learn webpage structure.\n2. CSS – Learn styling and responsive design.\n3. JavaScript – Understand programming and interactivity.\n4. React – Build modern frontend applications.\n5. Node.js and Express – Learn backend development.\n6. MongoDB or SQL – Understand databases.\n\n💡 Practice by building a portfolio, task manager and e-commerce website. Upload your projects to GitHub!";
-    }
-
-    if (
-      text.includes("data science") ||
-      text.includes("data scientist")
-    ) {
-      return "📊 DATA SCIENCE ROADMAP\n\n1. Learn Python programming.\n2. Study statistics and mathematics.\n3. Learn SQL and database concepts.\n4. Practice Pandas and NumPy.\n5. Explore Matplotlib and data visualization.\n6. Understand machine learning.\n\n💡 Beginner projects: Sales prediction, customer analysis and student performance analysis.";
-    }
-
-    if (
-      text.includes("project") ||
-      text.includes("projects")
-    ) {
-      return "💡 BEGINNER PROJECT IDEAS\n\n1. Personal Portfolio Website.\n2. Expense Tracker.\n3. Online Quiz Application.\n4. Career Roadmap Planner.\n5. Weather Dashboard.\n6. Learning Journal.\n7. Online Book Store.\n\nChoose a project, identify its features, design the interface, develop it and test it before publishing it on GitHub.";
-    }
-
-    if (
-      text.includes("placement") ||
-      text.includes("interview")
-    ) {
-      return "🎓 PLACEMENT PREPARATION PLAN\n\n1. Programming: C, Java or Python fundamentals.\n2. Aptitude: Percentages, ratios, time and work, reasoning.\n3. Technical subjects: DBMS, OOP, Operating Systems and Computer Networks.\n4. English: Grammar, vocabulary and communication.\n5. Coding: Practice basic programming problems.\n6. Interview: Prepare your self-introduction and project explanation.\n\n💡 Practice consistently and attend mock interviews.";
-    }
-
-    if (
-      text.includes("engineer") ||
-      text.includes("engineering")
-    ) {
-      return "⚙️ ENGINEERING CAREER OPTIONS\n\nYou can explore:\n1. Computer Science Engineering.\n2. Mechanical Engineering.\n3. Civil Engineering.\n4. Electrical Engineering.\n5. Electronics Engineering.\n\nResearch the qualifications, entrance requirements and job opportunities for your preferred branch. Build practical skills through projects and internships.";
-    }
-
-    if (
-      text.includes("medical") ||
-      text.includes("doctor")
-    ) {
-      return "🩺 MEDICAL CAREER OPTIONS\n\nSome career paths include:\n1. Doctor.\n2. Nursing.\n3. Pharmacy.\n4. Physiotherapy.\n5. Medical Laboratory Technology.\n6. Medical Research.\n\nCheck the required qualifications, entrance examinations and training for your chosen career before making a plan.";
-    }
-
-    if (
-      text.includes("skill") ||
-      text.includes("learn")
-    ) {
-      return "🚀 HOW TO DEVELOP YOUR SKILLS\n\n1. Select one career goal.\n2. Identify the important skills.\n3. Divide skills into beginner, intermediate and advanced levels.\n4. Follow a weekly learning schedule.\n5. Practice with small exercises.\n6. Build real-world projects.\n7. Review your progress every week.\n\nRemember: Consistency is more important than learning everything at once!";
-    }
-
-    if (
-      text.includes("resume") ||
-      text.includes("cv")
-    ) {
-      return "📄 RESUME PREPARATION TIPS\n\n1. Add your name and contact details.\n2. Write a short career objective.\n3. Mention your education.\n4. List your technical skills.\n5. Include academic and personal projects.\n6. Add internships or certifications if available.\n7. Check spelling and formatting.\n\n💡 Keep your resume clear, honest and preferably one page if you are a fresher.";
-    }
-
-    if (
-      text.includes("hello") ||
-      text.includes("hi") ||
-      text.includes("hey")
-    ) {
-      return "Hello! 😊 It's great to have you here. What would you like help with today? You can ask me about career options, programming, projects, skills or placements.";
-    }
-
-    return "That's an interesting question! 😊\n\nTo guide you better, tell me a little more about your career goal or the skill you want to learn.\n\nI can help you explore:\n• Web Development\n• Data Science\n• Engineering careers\n• Medical careers\n• Beginner projects\n• Resume preparation\n• Placement preparation\n\nLet's plan your next step together!";
-  };
-
-  // Send message
-  const sendMessage = (message = input) => {
+  const sendMessage = async (message = input) => {
     const question = message.trim();
 
     if (!question || isTyping) return;
 
+    setError("");
+    setInput("");
+
     setMessages((previous) => [
       ...previous,
-      {
-        role: "user",
-        text: question,
-      },
+      { role: "user", text: question },
     ]);
 
-    setInput("");
     setIsTyping(true);
 
-    // Demo response delay
-    setTimeout(() => {
+    try {
+      const response = await chatApi.sendMessage(question);
+
+      const reply =
+        response?.reply ||
+        response?.message ||
+        "I received your message, but no reply was returned.";
+
       setMessages((previous) => [
         ...previous,
         {
           role: "assistant",
-          text: getResponse(question),
+          text: reply,
+          sources: Array.isArray(response?.sources)
+            ? response.sources
+            : [],
+          tools_used: response?.tools_used || [],
         },
       ]);
-
+    } catch (err) {
+      setError(
+        err.message ||
+          "Unable to connect to ASPIRA AI. Please try again when the backend is available."
+      );
+    } finally {
       setIsTyping(false);
-    }, 700);
+    }
   };
 
-  // Clear chat
   const clearChat = () => {
     setMessages([welcomeMessage]);
     setInput("");
-    setIsTyping(false);
+    setError("");
+    localStorage.removeItem("aspiraChatHistory");
   };
 
   return (
     <main style={styles.page}>
       <div style={styles.container}>
-
         <button
           style={styles.back}
           onClick={() => navigate("/dreams")}
@@ -174,44 +112,32 @@ function ChatPage() {
           ← Back to Dashboard
         </button>
 
-        {/* Heading */}
         <header style={styles.header}>
           <div style={styles.avatar}>✧</div>
-
           <div>
             <span style={styles.eyebrow}>
               ASPIRA CAREER ASSISTANT
             </span>
-
             <h1>Your Career Companion</h1>
-
             <p style={styles.subtitle}>
               Explore possibilities. Discover skills. Plan your future.
             </p>
           </div>
         </header>
 
-        {/* Chat Container */}
         <section style={styles.chatCard}>
-
-          {/* Chat Header */}
           <div style={styles.chatHeader}>
             <div style={styles.botInfo}>
               <div style={styles.smallHeaderAvatar}>✧</div>
-
               <div>
-                <strong>Career Assistant</strong>
-                <p>Here to help you move forward</p>
+                <strong>ASPIRA AI Assistant</strong>
+                <p>Career guidance companion</p>
               </div>
             </div>
 
             <div style={styles.headerActions}>
-              <span style={styles.online}>
-                ● Available
-              </span>
-
+              <span style={styles.online}>● Assistant</span>
               <button
-                type="button"
                 style={styles.clearButton}
                 onClick={clearChat}
               >
@@ -220,7 +146,6 @@ function ChatPage() {
             </div>
           </div>
 
-          {/* Messages */}
           <div style={styles.messages}>
             {messages.map((message, index) => (
               <div
@@ -239,13 +164,51 @@ function ChatPage() {
 
                 <div
                   style={{
-                    ...styles.bubble,
-                    ...(message.role === "user"
-                      ? styles.userBubble
-                      : styles.assistantBubble),
+                    ...styles.messageGroup,
+                    alignItems:
+                      message.role === "user"
+                        ? "flex-end"
+                        : "flex-start",
                   }}
                 >
-                  {message.text}
+                  <div
+                    style={{
+                      ...styles.bubble,
+                      ...(message.role === "user"
+                        ? styles.userBubble
+                        : styles.assistantBubble),
+                    }}
+                  >
+                    {message.text}
+                  </div>
+
+                  {message.role === "assistant" &&
+                    message.sources?.length > 0 && (
+                      <div style={styles.sources}>
+                        <strong>📚 Sources</strong>
+
+                        {message.sources.map((source) => (
+                          <a
+                            key={source.id}
+                            href={source.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            style={styles.sourceLink}
+                          >
+                            [{source.id}] {source.title}
+                            ↗
+                          </a>
+                        ))}
+                      </div>
+                    )}
+
+                  {message.role === "assistant" &&
+                    message.tools_used?.length > 0 && (
+                      <small style={styles.tools}>
+                        Tools used:{" "}
+                        {message.tools_used.join(", ")}
+                      </small>
+                    )}
                 </div>
               </div>
             ))}
@@ -253,9 +216,8 @@ function ChatPage() {
             {isTyping && (
               <div style={styles.messageRow}>
                 <div style={styles.smallAvatar}>✧</div>
-
                 <div style={styles.typingBubble}>
-                  Assistant is typing...
+                  ASPIRA is thinking...
                 </div>
               </div>
             )}
@@ -263,7 +225,12 @@ function ChatPage() {
             <div ref={messagesEndRef} />
           </div>
 
-          {/* Suggested Questions */}
+          {error && (
+            <div style={styles.error}>
+              ⚠️ {error}
+            </div>
+          )}
+
           {messages.length === 1 && (
             <div style={styles.suggestions}>
               <p style={styles.suggestionTitle}>
@@ -273,7 +240,6 @@ function ChatPage() {
               <div style={styles.suggestionList}>
                 {suggestions.map((suggestion) => (
                   <button
-                    type="button"
                     key={suggestion}
                     style={styles.suggestion}
                     onClick={() => sendMessage(suggestion)}
@@ -286,7 +252,6 @@ function ChatPage() {
             </div>
           )}
 
-          {/* Input */}
           <form
             style={styles.inputArea}
             onSubmit={(event) => {
@@ -300,30 +265,22 @@ function ChatPage() {
               onChange={(event) => setInput(event.target.value)}
               placeholder="Ask anything about your career..."
               disabled={isTyping}
-              aria-label="Type your career question"
             />
 
             <button
               type="submit"
-              style={{
-                ...styles.sendButton,
-                opacity: input.trim() && !isTyping ? 1 : 0.6,
-              }}
+              style={styles.sendButton}
               disabled={!input.trim() || isTyping}
             >
               Send ↑
             </button>
           </form>
-
         </section>
 
-        {/* Disclaimer */}
         <p style={styles.disclaimer}>
-          Demo assistant: Responses are predefined examples, not live
-          AI-generated advice. An AI service can be connected through
-          the backend in a later integration step.
+          ASPIRA AI Career Assistant – Your companion for career
+          planning and skill development.
         </p>
-
       </div>
     </main>
   );
@@ -363,7 +320,6 @@ const styles = {
     placeItems: "center",
     fontSize: "30px",
     flexShrink: 0,
-    boxShadow: "0 6px 15px rgba(101,88,211,0.2)",
   },
   eyebrow: {
     color: "#6558d3",
@@ -405,13 +361,11 @@ const styles = {
     color: "#6558d3",
     display: "grid",
     placeItems: "center",
-    fontSize: "22px",
   },
   headerActions: {
     display: "flex",
     alignItems: "center",
     gap: "15px",
-    flexWrap: "wrap",
   },
   online: {
     color: "#299b72",
@@ -423,7 +377,6 @@ const styles = {
     color: "#6558d3",
     padding: "8px 12px",
     borderRadius: "9px",
-    fontSize: "12px",
     cursor: "pointer",
   },
   messages: {
@@ -441,6 +394,12 @@ const styles = {
     alignItems: "flex-start",
     gap: "10px",
   },
+  messageGroup: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "10px",
+    maxWidth: "85%",
+  },
   smallAvatar: {
     width: "30px",
     height: "30px",
@@ -452,7 +411,6 @@ const styles = {
     flexShrink: 0,
   },
   bubble: {
-    maxWidth: "82%",
     padding: "13px 16px",
     borderRadius: "13px",
     fontSize: "14px",
@@ -469,6 +427,26 @@ const styles = {
     background: "linear-gradient(135deg, #7567df, #5144bd)",
     color: "white",
     borderTopRightRadius: "3px",
+  },
+  sources: {
+    background: "#f8f7ff",
+    border: "1px solid #e8e4fa",
+    borderRadius: "10px",
+    padding: "12px",
+    display: "flex",
+    flexDirection: "column",
+    gap: "8px",
+    fontSize: "12px",
+    color: "#5144bd",
+  },
+  sourceLink: {
+    color: "#6558d3",
+    textDecoration: "none",
+    overflowWrap: "anywhere",
+  },
+  tools: {
+    color: "#85869a",
+    fontSize: "11px",
   },
   typingBubble: {
     background: "#f0efff",
@@ -513,7 +491,6 @@ const styles = {
     borderRadius: "10px",
     padding: "13px",
     fontSize: "14px",
-    outlineColor: "#6558d3",
   },
   sendButton: {
     border: "none",
@@ -524,11 +501,18 @@ const styles = {
     fontWeight: "600",
     cursor: "pointer",
   },
+  error: {
+    margin: "12px 20px",
+    padding: "12px",
+    background: "#fff0f0",
+    color: "#c0392b",
+    borderRadius: "9px",
+    fontSize: "13px",
+  },
   disclaimer: {
     textAlign: "center",
     color: "#85869a",
     fontSize: "12px",
-    lineHeight: 1.6,
     marginTop: "18px",
   },
 };

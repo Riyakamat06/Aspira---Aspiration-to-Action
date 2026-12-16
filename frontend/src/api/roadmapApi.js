@@ -2,7 +2,7 @@
 import apiClient from "./apiClient";
 
 const roadmapApi = {
-  // Get questions for the roadmap intake form
+  // Get questions for roadmap intake
   getIntakeQuestions: () =>
     apiClient.get("/roadmaps/intake/questions"),
 
@@ -20,7 +20,7 @@ const roadmapApi = {
       keep_completed: keepCompleted,
     }),
 
-  // Get all roadmaps, optionally filtered by dream
+  // Get all roadmaps
   getRoadmaps: (dreamId = null) =>
     apiClient.get(
       dreamId
@@ -32,13 +32,21 @@ const roadmapApi = {
   getRoadmap: (roadmapId) =>
     apiClient.get(`/roadmaps/${roadmapId}`),
 
-  // Delete a roadmap
+  // Delete roadmap
   deleteRoadmap: (roadmapId) =>
     apiClient.delete(`/roadmaps/${roadmapId}`),
 
-  // Get roadmap readiness score
+  // Get roadmap readiness
   getReadiness: (dreamId) =>
     apiClient.get(`/roadmaps/readiness/${dreamId}`),
+
+  // Preview roadmap re-planning
+  previewReplan: (roadmapId) =>
+    apiClient.get(`/roadmaps/${roadmapId}/replan`),
+
+  // Apply confirmed re-planning
+  applyReplan: (roadmapId) =>
+    apiClient.post(`/roadmaps/${roadmapId}/replan`, {}),
 };
 
 export default roadmapApi;

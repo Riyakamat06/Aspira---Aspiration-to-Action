@@ -8,8 +8,8 @@ How it works (retrieval-augmented generation, step 1 = retrieve):
   (how closely two vectors point the same way, 1.0 = same direction).
 * Document vectors are computed once and cached in the system temp folder, so a restart does not
   pay for them again.
-* If the embedding service is unavailable, a simple keyword search takes over, so the chatbot still
-  works (and tests run offline). The result records which method was used.
+* If the embedding service is unavailable, our own BM25 keyword ranking takes over (no API needed), so
+  the chatbot still works and tests run offline. The result records which method was used.
 """
 from __future__ import annotations
 
@@ -28,6 +28,7 @@ from app.config import settings
 
 log = logging.getLogger("aspira.rag")
 DATA_FILE = Path(__file__).resolve().parent.parent / "data" / "resources.json"
+_KEYWORD_MIN = 0.15  # BM25 share (0..1) a resource needs to count as a match
 _COOLDOWN_SECONDS = 120  # after an embedding failure, use keyword search for this long
 
 
@@ -129,19 +130,41 @@ class KnowledgeBase:
         return self.keyword_search(query, top_k=top_k)
 
     def keyword_search(self, query: str, *, top_k: int) -> list[Hit]:
-        """Fallback: share of the question's words found in each resource, tags counted double."""
+        """Fallback: BM25, the classic ranking used by search engines (written here, no library).
+
+        A word scores higher when it is RARE across resources (idf) and appears often in a resource
+        (tf, with diminishing returns and a length correction). Title and topic words are repeated when the
+        document is indexed, so they count more than words in the summary.
+        """
         q = _tokens(query)
-        if not q:
+        if not q or not self.resources:
             return []
+        docs = [_index_tokens(r) for r in self.resources]
+        n, avg_len = len(docs), sum(len(d) for d in docs) / len(docs)
+        df = {t: sum(1 for d in docs if t in d) for t in q}
+        idf = {t: math.log(1 + (n - df[t] + 0.5) / (df[t] + 0.5)) for t in q if df[t]}
+        if not idf:
+            return []
+        k1, b = 1.5, 0.75
+        best_possible = sum(w * (k1 + 1) for w in idf.values())
         scored = []
-        for r in self.resources:
-            tag_hits = len(q & _tokens(r.tags + " " + r.careers))
-            text_hits = len(q & _tokens(r.title + " " + r.summary))
-            score = (2 * tag_hits + text_hits) / (2 * len(q))
-            if tag_hits:  # a keyword search needs at least one tag match to count as relevant
-                scored.append((min(score, 1.0), r))
+        for r, d in zip(self.resources, docs):
+            score = 0.0
+            for t, w in idf.items():
+                tf = d.count(t)
+                if tf:
+                    score += w * tf * (k1 + 1) / (tf + k1 * (1 - b + b * len(d) / avg_len))
+            if score / best_possible >= _KEYWORD_MIN:  # ignore matches on a tiny part of the question
+                scored.append((min(score / best_possible, 1.0), r))
         scored.sort(key=lambda x: x[0], reverse=True)
         return [Hit(r, round(s, 4), "keyword") for s, r in scored[:top_k]]
+
+
+def _index_tokens(r: Resource) -> list[str]:
+    """Words of a resource as a list (duplicates kept for weighting): title x3, tags x2, careers, summary."""
+    def words(text: str) -> list[str]:
+        return [w.strip(".") for w in _WORD.findall(text.lower()) if w not in _STOP and len(w) > 1]
+    return words(r.title) * 3 + words(r.tags) * 2 + words(r.careers) + words(r.summary)
 
 
 _kb: Optional[KnowledgeBase] = None

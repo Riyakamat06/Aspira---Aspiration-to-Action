@@ -17,6 +17,25 @@ checked, what was found, and what has not been tested yet.
 - The router and service tests (`test_routers_db.py`) use a temporary SQLite database in memory with Ananya's models and repositories; `aspira.db` is never touched. The earlier fake store (`fake_repository.py`) has been deleted.
 - A fake AI stands in for Gemini in the tests Sonali wrote. No real model was called.
 
+## 2b. Final test run (record)
+- Commit tested: `496c384` (`main`).
+- Command: `pytest -q -ra`, run inside `backend/`. Date of the run: 2026-12-17.
+- Collected 401. Passed 401. Failed 0. Skipped 0. Xfailed 0. Xpassed 0. Time: 41 seconds.
+- A skipped, xfailed or xpassed test is never counted as passed. None occurred in this run.
+- Authorship: 289 tests are Sonali's, 107 are Riya's own, 5 are the health and smoke tests.
+
+| Commit | Result | Note |
+|---|---|---|
+| `2b974aa` | 201 passed, 7 xfailed | After Sonali's M4 test branches and the database connection were merged |
+| `2138abc` | 251 passed, 7 xpassed | After Riya's M2 merge (the 7 findings were fixed) |
+| not recorded | 311 passed | After the readiness tests were merged |
+| `beb50be` | 327 passed | After Riya's retrieval and chat-tool merge |
+| not recorded | 342 passed | Reported by Riya |
+| `b5f3aca` | 365 passed | After the evidence and re-planning merges |
+| `496c384` | 401 passed | Plus 36 login-required tests (final run) |
+
+The figures 311, 327, 342, 365 and 401 are one suite at successive commits, not different reports.
+
 ## 3. What was checked
 
 | Area | File(s) | Check | Result |
@@ -35,13 +54,14 @@ checked, what was found, and what has not been tested yet.
 | Chat service (Riya's file) | `test_chat_service.py` | 11 tests with a fake AI: normal answer, off-topic marker, bad messages never reach the AI, history and wrapped message sent, history trimmed to start with the user, streaming (normal, off-topic, injection) | Pass |
 | Disclaimers (Riya's file) | `test_disclaimer_service.py` | 20 tests: topic detection (salary, guarantee, legal, health, finance), answer text unchanged, no notice for plain advice, one notice per topic, fixed messages; no false notice for "package", "per month" or "invest time"; lawyer and doctor answers get a notice (DEF-007 to DEF-010) | Pass |
 | Security and auth (Riya's file) | `test_security_and_auth.py` | 36 tests: bcrypt hashing, password strength rules, token creation and checking (expired, wrong secret, swapped payload, missing claims, algorithm none) | Pass |
+| Login required (all files) | `test_auth_required.py` | 36 tests: every endpoint outside a named list of 6 public ones returns 401 without a token (28 endpoints), a fake token is refused, and the allow-list is checked against the real routes | Pass |
 | Gemini client (Riya's file) | `test_ai_client.py` | 29 tests with a fake Gemini: retries, circuit breaker, safety and empty answers, structured JSON, streaming | Pass |
 | Roadmap generation and intake (Riya's files) | `test_roadmap_generation.py` | 43 tests with a fake AI: intake answers (17), cleaning of the AI plan (14), repair round (3), prompt (2), cache and single flight (7) | Pass |
 | Roadmap regeneration (Riya's file) | `test_roadmap_regeneration.py` | 19 tests with a fake AI: feedback guard, finished tasks kept, week shift, added and removed titles | Pass |
 | Roadmap prompts (Riya's file) | `test_roadmap_prompts.py` | 11 tests | Pass |
 | Readiness score (Riya's file) | `test_readiness_score.py` | 45 independent tests of `readiness_service.py` (see the file's docstring for the cases) | Pass |
-| Riya's own tests | `test_m2_api.py` (24), `test_readiness.py` (7), `test_defect_fixes.py` (21), `test_model_fallback.py` (3), `test_rag_and_tools.py` (14) | Written by the author of the code, so they are not independent. Not reviewed by Sonali | Pass |
-| Automated suite | `backend/tests/` | `pytest` in `backend/` on `main` after Riya's retrieval and chat-tool merge: 327 passed, no failures, no xfail (253 tests are Sonali's, 69 are Riya's own, 5 are the health and smoke tests) | Pass |
+| Riya's own tests | `test_m2_api.py` (32), `test_readiness.py` (7), `test_defect_fixes.py` (21), `test_model_fallback.py` (3), `test_rag_and_tools.py` (16), `test_evidence_rules.py` (17), `test_upgrade.py` (11) | Written by the author of the code, so they are not independent. Not reviewed by Sonali | Pass |
+| Automated suite | `backend/tests/` | `pytest -q -ra` in `backend/` on commit `496c384`: 401 collected, 401 passed, 0 failed, 0 skipped, 0 xfailed (289 tests are Sonali's, 107 are Riya's own, 5 are the health and smoke tests) | Pass |
 
 ## 4. Defects found
 | ID | Summary | Severity | Status |
@@ -69,13 +89,13 @@ The full log is in `docs/defect_log.md`.
 - No xfail tests remain. The 7 tests that documented DEF-005 to DEF-010 passed after Riya's fixes (pytest showed 7 xpassed), and their xfail marks were then removed.
 - Router and service tests run against a real SQLite database (temporary, in memory). They have not been run against PostgreSQL. A manual run through `/docs` on 22 November with a local demo server returned 201 for a new dream and a journal entry, 200 for the lists, 204 for a delete and a correct weekly graph for the demo dream. That run was done by hand and is not part of the automated suite.
 - `main.py` points `get_current_user_id` of the dream router to the real login through a dependency override (Riya's work). I have not tested the login flow independently. The weekly graph counts only the newest roadmap of a dream, because the Roadmap table has no active flag; the SRS says a dream has one roadmap, but the tables allow several.
-- Under SRS FR-EV-01 a task can become completed only through accepted evidence. The default setting `EVIDENCE_REQUIRED=true` keeps that rule. The evidence service is not built yet, so with the default no task can reach "completed" and the weekly graph shows zero completed. For the two-week demo, `EVIDENCE_REQUIRED=false` lets a user mark tasks finished and reopen them without evidence. This is a deliberate deviation from FR-EV-01, for the demo only. Riya proposed the switch, and it is tested in `test_routers_db.py` (5 tests).
+- Under SRS FR-EV-01 a task can become completed only through accepted evidence. The default setting (`EVIDENCE_REQUIRED=true`) follows this rule. With `EVIDENCE_REQUIRED=false` (the demo setting) tasks can be completed without evidence, a deliberate deviation for the two-week model. Evidence checks now exist (Riya's code and tests); I have not tested them independently.
 - Deleting a dream also deletes its roadmaps, milestones and tasks (SRS DR-02); this is tested for tasks in `test_routers_db.py`. Evidence, resources and quiz tables do not exist yet.
-- `RoadmapResponse` requires `version` and `disclaimer`, but Ananya's Roadmap table has neither (DEF-012). Riya's roadmap router and `roadmap_service.py` are in `main` now, and I have not tested them.
-- Not tested independently: `auth_service.py`, `roadmap_service.py`, `chat_flow_service.py`, and the auth, roadmap and chat routers (all in `main`; Riya wrote her own tests for them), and the frontend (I have not seen it in `main`).
+- DEF-012 is still open. The API's `RoadmapDetail` returns `version` and `disclaimer`, but the Roadmap table in `app/models/roadmap.py` has neither column. Riya must confirm how they are computed.
+- Not tested independently by me: `auth_service.py`, `roadmap_service.py`, `chat_flow_service.py`, the evidence, quiz and re-planning endpoints, `core/observability.py`, and the retrieval and chat-tool code. Riya's own tests cover them (see section 3). The frontend tests are not written.
 - Riya's retrieval and chat-tool code (`knowledge_base.py`, `rag_service.py`, `chat_tools.py`, the resource list) is covered only by her own 14 tests. I have not written independent tests for it.
 - Every generated roadmap carries a general AI notice (tested). Whether roadmaps in medical, legal and other regulated fields get the specific notice of SRS FR-RG-08 has not been checked.
-- Evidence verification, re-planning, reminders and resources were not part of this work. The file structure assigns them to Riya or marks them "Later".
+- Not done yet: an end-to-end student-journey test (register, login, dream, intake, roadmap, finish a task, progress, chat, log in again, second user) and a recorded manual check of the website. Backend tests alone do not prove the website works. Whether a roadmap fits the chosen career can only be checked on real model output, and this has not been done. Reminders were not part of my work.
 
 ## 6. Conclusion
 The files covered here behaved as specified in the checks above. The
